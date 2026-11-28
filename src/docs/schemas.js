@@ -814,10 +814,13 @@ export const schemas = {
     HealthResponse: {
         type: "object",
         properties: {
-            status: { type: "string", example: "active" },
+            status: { type: "string", example: "ok" },
             message: { type: "string", example: "ShipNow API está funcionando correctamente" },
+            environment: { type: "string", example: "development" },
+            uptime: { type: "number", example: 120 },
+            timestamp: { type: "string", format: "date-time", example: "2026-11-15T19:00:00.000Z" },
         },
-        required: ["status", "message"],
+        required: ["status", "message", "environment", "uptime", "timestamp"],
     },
 
     GenericSuccessMessage: {

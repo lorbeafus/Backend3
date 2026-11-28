@@ -8,6 +8,32 @@ export const productsPaths = {
             operationId: "getAllProducts",
             parameters: [
                 {
+                    name: "page",
+                    in: "query",
+                    required: false,
+                    description: "Número de página a consultar (entero positivo)",
+                    schema: {
+                        type: "integer",
+                        minimum: 1,
+                        maximum: 10000,
+                        default: 1,
+                        example: 1,
+                    },
+                },
+                {
+                    name: "limit",
+                    in: "query",
+                    required: false,
+                    description: "Cantidad máxima de productos por página (entero entre 1 y 100)",
+                    schema: {
+                        type: "integer",
+                        minimum: 1,
+                        maximum: 100,
+                        default: 50,
+                        example: 50,
+                    },
+                },
+                {
                     name: "status",
                     in: "query",
                     required: false,

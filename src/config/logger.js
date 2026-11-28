@@ -25,19 +25,96 @@ export const logger = winston.createLogger({
     transports: [new winston.transports.Console({ format: winston.format.combine(safeFormat(), winston.format.timestamp(), winston.format.json()) })],
 });
 let activeDirectory;
-export function configureLogger({ nodeEnv, logDir, maxSize, maxFiles }) {
+let isLoggerFinished = false;
+let finishPromise = null;
+
+export function configureLogger({ nodeEnv, logLevel, logDir, maxSize, maxFiles }) {
     const directory = resolve(logDir);
     mkdirSync(directory, { recursive: true });
     logger.clear();
-    logger.level = nodeEnv === "production" ? "info" : "debug";
+    logger.silent = false;
+    isLoggerFinished = false;
+    finishPromise = null;
+
+    // 1. Conexión de configuración validada con Winston
+    // Prioridad: LOG_LEVEL si está definido y es válido; si no, 'info' en producción y 'debug' en desarrollo/test.
+    const effectiveLevel = (logLevel && LOG_LEVELS[logLevel] !== undefined)
+        ? logLevel
+        : (nodeEnv === "production" ? "info" : "debug");
+
+    logger.level = effectiveLevel;
     const format = () => winston.format.combine(safeFormat(), winston.format.timestamp(), winston.format.json());
-    logger.add(new winston.transports.Console({ level: logger.level, format: format() }));
-    for (const [filename, level] of [["error.log", "error"], ["application.log", logger.level]]) {
-        logger.add(new winston.transports.File({ filename: resolve(directory, filename), level,
-            maxsize: maxSize, maxFiles, tailable: true, format: format() }));
-    }
+
+    // Consola con el nivel efectivo
+    logger.add(new winston.transports.Console({ level: effectiveLevel, format: format() }));
+
+    // application.log: registra eventos hasta el nivel efectivo configurado
+    logger.add(new winston.transports.File({
+        filename: resolve(directory, "application.log"),
+        level: effectiveLevel,
+        maxsize: maxSize,
+        maxFiles,
+        tailable: true,
+        format: format(),
+    }));
+
+    // error.log: registra estrictamente niveles de error (fatal y error, niveles 0 y 1),
+    // preservando su función de auditoría y diagnóstico de fallos críticos con independencia del nivel general.
+    logger.add(new winston.transports.File({
+        filename: resolve(directory, "error.log"),
+        level: "error",
+        maxsize: maxSize,
+        maxFiles,
+        tailable: true,
+        format: format(),
+    }));
+
     activeDirectory = directory;
 }
 logger.on("error", () => { process.stderr.write("No se pudo escribir un registro del logger.\n"); });
 export const getLogDirectory = () => activeDirectory;
-export const finishLogger = () => new Promise(resolve => { logger.once("finish", resolve); logger.end(); });
+
+export const finishLogger = () => {
+    if (isLoggerFinished) return Promise.resolve();
+    if (finishPromise) return finishPromise;
+
+    finishPromise = new Promise((resolve) => {
+        let resolved = false;
+        const done = () => {
+            if (!resolved) {
+                resolved = true;
+                isLoggerFinished = true;
+                resolve();
+            }
+        };
+
+        // Desde este punto el logger descarta mensajes nuevos: si se escribiera sin
+        // transportes, el mensaje quedaría atascado en el stream interno de Winston y
+        // rompería una reconfiguración posterior (por ejemplo, entre suites de tests).
+        logger.silent = true;
+        const activeTransports = [...logger.transports];
+        if (activeTransports.length === 0) {
+            return done();
+        }
+
+        let pending = activeTransports.length;
+        for (const transport of activeTransports) {
+            transport.once("finish", () => {
+                pending--;
+                if (pending <= 0) done();
+            });
+            try {
+                // Desconectar el transporte antes de cerrarlo para que ningún mensaje
+                // llegue a un stream ya finalizado ("write after end").
+                logger.remove(transport);
+                transport.end();
+            } catch {
+                pending--;
+                if (pending <= 0) done();
+            }
+        }
+        setTimeout(done, 3000).unref();
+    });
+
+    return finishPromise;
+};

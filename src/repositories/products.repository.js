@@ -6,8 +6,8 @@ import { productModel } from "../models/product.model.js";
  * y filtros, evitando ser un pasamanos vacío y sin albergar lógica de negocio.
  */
 export class ProductsRepository {
-    async getAll({ filter = {}, projection = null, sort = { createdAt: -1 } } = {}) {
-        return await productModel.find(filter, projection).sort(sort).lean();
+    async getAll({ filter = {}, projection = null, sort = { createdAt: -1, _id: -1 }, skip = 0, limit = 50 } = {}) {
+        return await productModel.find(filter, projection).sort(sort).skip(skip).limit(limit).lean();
     }
 
     async getById(id, projection = null) {

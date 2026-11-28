@@ -55,4 +55,7 @@ const userSchema = new Schema(
     }
 );
 
+userSchema.index({ createdAt: -1, _id: -1 });
+userSchema.index({ role: 1 });
+
 export const userModel = model("User", userSchema);

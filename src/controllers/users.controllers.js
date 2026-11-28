@@ -12,7 +12,7 @@ import { storageService } from "../utils/storage.js";
 export class UsersController {
     static async getAllUsers(req, res, next) {
         try {
-            const users = await usersService.getUsers();
+            const users = await usersService.getUsers(req.query);
             const usersDto = UserDTO.getFrom(users);
             res.status(200).json({
                 status: "success",

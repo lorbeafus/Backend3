@@ -13,22 +13,29 @@ import usersRouter from "./routes/users.routes.js";
 import sessionsRouter from "./routes/sessions.routes.js";
 import mocksRouter from "./routes/mocks.routes.js";
 import docsRouter from "./routes/docs.routes.js";
+import { config } from "./config/index.js";
 
 const app = express();
 
-// Middlewares globales
+// Middlewares globales con límites de payload para mitigar DoS
 app.use(requestLogger);
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 
 // Inicialización de Passport y autenticación
 initializePassport();
 app.use(passport.initialize());
 
-// Health check endpoint
+// Health check endpoint informativo y seguro (sin exponer credenciales ni rutas internas)
 app.get("/api/health", (req, res) => {
-    res.status(200).json({ status: "active", message: "ShipNow API está funcionando correctamente" });
+    res.status(200).json({
+        status: "ok",
+        message: "ShipNow API está funcionando correctamente",
+        environment: config.NODE_ENV,
+        uptime: Math.floor(process.uptime()),
+        timestamp: new Date().toISOString(),
+    });
 });
 
 // Documentación interactiva Swagger UI y especificación OpenAPI

@@ -14,8 +14,32 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * Concentra validaciones de negocio, restricciones de roles y verificación de existencia.
  */
 export class UsersService {
-    async getUsers() {
-        return await usersRepository.getAll();
+    async getUsers(query = {}) {
+        const allowed = ["page", "limit", "role"];
+        const keys = Object.keys(query || {});
+        if (keys.some((k) => !allowed.includes(k))) {
+            throw new AppError(ERROR_DICTIONARY.INVALID_INPUT_DATA, "Filtro no permitido");
+        }
+        const parse = (v, fallback, max) => {
+            if (v === undefined) return fallback;
+            if (typeof v !== "string" || !/^\d+$/.test(v) || !Number.isSafeInteger(Number(v)) || Number(v) < 1 || Number(v) > max) {
+                throw new AppError(ERROR_DICTIONARY.INVALID_INPUT_DATA, "Paginación inválida");
+            }
+            return Number(v);
+        };
+        const page = parse(query?.page, 1, 10000);
+        const limit = parse(query?.limit, 50, 100);
+        const skip = (page - 1) * limit;
+
+        const filter = {};
+        if (query?.role !== undefined) {
+            if (!Object.values(USER_ROLES).includes(query.role)) {
+                throw new AppError(ERROR_DICTIONARY.INVALID_INPUT_DATA, "Rol de filtro no válido");
+            }
+            filter.role = query.role;
+        }
+
+        return await usersRepository.getAll({ filter, skip, limit, sort: { createdAt: -1, _id: -1 } });
     }
 
     async getUserById(id) {

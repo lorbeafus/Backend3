@@ -7,8 +7,8 @@ import { userModel } from "../models/user.model.js";
  * Evita el patrón "pasamanos".
  */
 export class UsersRepository {
-    async getAll({ filter = {}, projection = "-password", sort = { createdAt: -1 } } = {}) {
-        return await userModel.find(filter, projection).sort(sort).lean();
+    async getAll({ filter = {}, projection = "-password", sort = { createdAt: -1, _id: -1 }, skip = 0, limit = 50 } = {}) {
+        return await userModel.find(filter, projection).sort(sort).skip(skip).limit(limit).lean();
     }
 
     async getById(id, projection = "-password") {

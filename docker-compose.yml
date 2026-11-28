@@ -1,0 +1,67 @@
+services:
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: shipnow_prod
+    volumes:
+      - mongo_data:/data/db
+    # Por seguridad y aislamiento, el puerto 27017 NO se expone al host;
+    # únicamente se expone internamente a los servicios de la red 'shipnow_net'.
+    expose:
+      - "27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - shipnow_net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongodb:27017/shipnow_prod
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET es obligatoria y debe definirse en el entorno o archivo .env}
+      JWT_EXPIRES_IN: 1h
+      LOG_DIR: /app/logs
+      UPLOAD_DIR: /app/uploads
+      LOG_MAX_SIZE: 5242880
+      LOG_MAX_FILES: 5
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    volumes:
+      # Volúmenes nombrados para evitar pérdida de datos en capas efímeras del contenedor:
+      # 1. shipnow_uploads: preserva documentos de usuario, licencias y comprobantes.
+      # 2. shipnow_logs: preserva archivos de registro rotados por Winston.
+      - shipnow_uploads:/app/uploads
+      - shipnow_logs:/app/logs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - shipnow_net
+
+networks:
+  shipnow_net:
+    driver: bridge
+
+volumes:
+  mongo_data:
+    name: shipnow_mongo_data
+  shipnow_uploads:
+    name: shipnow_uploads_volume
+  shipnow_logs:
+    name: shipnow_logs_volume

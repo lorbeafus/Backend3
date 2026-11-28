@@ -56,6 +56,23 @@ export class ProductsService {
     }
 
     async getProducts(query = {}) {
+        const allowed = ["status", "minPrice", "maxPrice", "search", "page", "limit"];
+        const keys = Object.keys(query || {});
+        if (keys.some((k) => !allowed.includes(k))) {
+            throw new AppError(ERROR_DICTIONARY.INVALID_INPUT_DATA, "Filtro no permitido");
+        }
+
+        const parsePaging = (v, fallback, max) => {
+            if (v === undefined) return fallback;
+            if (typeof v !== "string" || !/^\d+$/.test(v) || !Number.isSafeInteger(Number(v)) || Number(v) < 1 || Number(v) > max) {
+                throw new AppError(ERROR_DICTIONARY.INVALID_INPUT_DATA, "Paginación inválida");
+            }
+            return Number(v);
+        };
+        const page = parsePaging(query?.page, 1, 10000);
+        const limit = parsePaging(query?.limit, 50, 100);
+        const skip = (page - 1) * limit;
+
         const filter = {};
         const { status, minPrice, maxPrice, search } = query ?? {};
 
@@ -98,7 +115,7 @@ export class ProductsService {
             }
         }
 
-        return await productsRepository.getAll({ filter });
+        return await productsRepository.getAll({ filter, sort: { createdAt: -1, _id: -1 }, skip, limit });
     }
 
     async getProductById(id) {

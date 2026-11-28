@@ -57,7 +57,11 @@ export async function loginUser(req, res, next) {
 
 export async function logoutUser(req, res, next) {
     try {
-        res.clearCookie("currentUser");
+        res.clearCookie("currentUser", {
+            httpOnly: true,
+            sameSite: "lax",
+            secure: config.NODE_ENV === "production",
+        });
         res.status(200).json({
             status: "success",
             message: "Logout correcto",

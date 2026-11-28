@@ -3,9 +3,48 @@ export const usersPaths = {
         get: {
             tags: ["Users"],
             summary: "Listar todos los usuarios (ADMIN)",
-            description: "Devuelve todos los usuarios registrados con información pública sanitizada (sin contraseñas ni hashes). Requiere rol ADMIN.",
+            description: "Devuelve todos los usuarios registrados con información pública sanitizada (sin contraseñas ni hashes), paginación determinista y límite acotado. Requiere rol ADMIN.",
             operationId: "getAllUsers",
             security: [{ cookieAuth: [] }],
+            parameters: [
+                {
+                    name: "page",
+                    in: "query",
+                    required: false,
+                    description: "Número de página a consultar (entero positivo)",
+                    schema: {
+                        type: "integer",
+                        minimum: 1,
+                        maximum: 10000,
+                        default: 1,
+                        example: 1,
+                    },
+                },
+                {
+                    name: "limit",
+                    in: "query",
+                    required: false,
+                    description: "Cantidad máxima de usuarios por página (entero entre 1 y 100)",
+                    schema: {
+                        type: "integer",
+                        minimum: 1,
+                        maximum: 100,
+                        default: 50,
+                        example: 50,
+                    },
+                },
+                {
+                    name: "role",
+                    in: "query",
+                    required: false,
+                    description: "Filtrar por rol de usuario",
+                    schema: {
+                        type: "string",
+                        enum: ["user", "admin", "driver"],
+                        example: "user",
+                    },
+                },
+            ],
             responses: {
                 200: {
                     description: "Lista de usuarios obtenida exitosamente",
@@ -15,6 +54,7 @@ export const usersPaths = {
                         },
                     },
                 },
+                400: { $ref: "#/components/responses/BadRequestError" },
                 401: { $ref: "#/components/responses/UnauthorizedError" },
                 403: { $ref: "#/components/responses/ForbiddenError" },
                 500: { $ref: "#/components/responses/InternalServerError" },

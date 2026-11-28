@@ -8,6 +8,7 @@
     "dev": "node --watch src/server.js",
     "seed:admin": "node scripts/seed-admin.js",
     "test": "npm run test:module6",
+    "test:module8": "mocha --config .mocharc.module8.json",
     "test:module7": "mocha --config .mocharc.module7.json",
     "test:module6": "mocha",
     "test:module4": "node --test tests/module4.test.js",

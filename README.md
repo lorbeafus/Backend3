@@ -558,3 +558,243 @@ La auditoría informa vulnerabilidades conocidas en el momento de ejecución; un
 ### Verificación manual del Módulo 7
 
 Validación realizada en Swagger UI el 15/11/2026 con MongoDB local: login de administrador y consulta de sesión correctos; carga de un PDF de prueba en `POST /api/users/{uid}/documents` (200); seed con `qty=1` (201); consulta de entregas y carga del comprobante en `POST /api/deliveries/{id}/proof` (200). Se comprobó también la respuesta controlada 404 `DELIVERY_NOT_FOUND` al usar un identificador que no correspondía a una entrega. Las credenciales y los archivos subidos permanecen fuera del repositorio.
+
+---
+
+## Módulo 8 — Performance, Escalabilidad y Docker
+
+La preentrega del **Módulo 8** optimiza la API para entornos de alta concurrencia, resiliencia operativa y contenedorización estandarizada mediante Docker y Docker Compose, implementando buenas prácticas de seguridad, índices adaptados a consultas reales, paginación acotada, mitigación de denegación de servicio (DoS) y ciclo de vida del proceso con apagado ordenado (*graceful shutdown*).
+
+> **Evidencia de ejecución real en Docker:** resultados, capturas y script reproducible en [`docs/verification-module8.md`](docs/verification-module8.md).
+
+### 1. Optimizaciones de Performance y Paginación
+
+- **Listados acotados y paginación en base de datos:**
+  - `GET /api/users`: Paginación determinista en MongoDB con `skip` y `limit` (por defecto 50, máximo 100), ordenamiento `{ createdAt: -1, _id: -1 }`, proyección estricta omitiendo contraseñas (`-password`), y sanitización con `UserDTO`. Rechazo estricto de filtros no permitidos o valores fuera de rango con 400 `INVALID_INPUT_DATA`.
+  - `GET /api/products`: Admite `page` y `limit` (por defecto 50, máximo 100), ordenamiento determinista `{ createdAt: -1, _id: -1 }`, y filtros combinados (`status`, `search`, `minPrice`, `maxPrice`) resueltos directamente en la consulta de MongoDB sin filtrados en memoria. Rechazo de parámetros no reconocidos con 400 `INVALID_INPUT_DATA`.
+  - `GET /api/orders` y `GET /api/deliveries`: Mantienen paginación acotada (`page` 1..10000, `limit` 1..100, default 20), ordenamiento `{ createdAt: -1, _id: -1 }`, y rechazo de filtros no reconocidos con 400 `INVALID_INPUT_DATA`.
+  - `GET /api/mocks/*`: Mantiene límites estrictos de cantidad (1..100) en memoria.
+- **Indexación eficiente en MongoDB:**
+  - `User`: Índice único en `email`, e índices para consultas frecuentes: `{ createdAt: -1, _id: -1 }` y `{ role: 1 }`.
+  - `Order`: Índice único en `order_number`, e índices compuestos: `{ user: 1, createdAt: -1 }`, `{ status: 1 }` y `{ createdAt: -1, _id: -1 }`.
+  - `Delivery`: Índices únicos en `tracking_code` y `assignment_key` (sparse), e índices para navegación y choferes: `{ order: 1 }`, `{ driver: 1, createdAt: -1 }`, `{ status: 1 }` y `{ createdAt: -1, _id: -1 }`.
+  - `Product`: Índices para listado y catálogo: `{ status: 1, price: 1 }` y `{ createdAt: -1, _id: -1 }`.
+- **Protección DoS por límites de carga útil:**
+  - Los middlewares globales `express.json({ limit: "1mb" })` y `express.urlencoded({ extended: true, limit: "1mb" })` rechazan peticiones con cuerpos masivos (> 1MB) para mitigar saturación de memoria.
+
+### 2. Ciclo de Vida del Proceso y Health Check
+
+- **Health Check (`GET /api/health`):**
+  - Devuelve estado 200 con `{ status: "ok", message, environment, uptime, timestamp }`.
+  - Reporta el tiempo de actividad del proceso (`uptime` en segundos) y marca temporal UTC en formato ISO 8601.
+  - No expone URIs de conexión a bases de datos, credenciales, tokens ni rutas del sistema de archivos local.
+- **Apagado Ordenado (*Graceful Shutdown*):**
+  - En `src/server.js`, la API escucha las señales de terminación `SIGTERM` y `SIGINT`.
+  - Detiene la recepción de nuevas conexiones mediante `server.close()`, permitiendo que las peticiones HTTP en vuelo se completen limpiamente.
+  - Cierra de forma ordenada la conexión a MongoDB mediante `mongoose.disconnect()`.
+  - Drena y cierra los transportes del logger Winston mediante `finishLogger()`.
+  - Cuenta con un temporizador de seguridad de 10 segundos para forzar el cierre si alguna conexión queda bloqueada.
+
+### 3. Políticas de Seguridad de Producción
+
+- **Bloqueo de endpoints de pruebas e internos:**
+  - `POST /api/mocks/seed`: Estrictamente deshabilitado cuando `NODE_ENV === "production"`, respondiendo 403 `SEED_FORBIDDEN_IN_PRODUCTION`.
+  - `GET /api/mocks/*` (`users`, `drivers`, `orders`, `deliveries`): Deshabilitados en producción respondiendo 403 `INSUFFICIENT_PERMISSIONS`.
+  - `GET /api/loggerTest`: Deshabilitado en producción respondiendo 403 `INSUFFICIENT_PERMISSIONS`.
+  - `GET /api/docs` y `GET /api/docs/openapi.json` (Swagger): **se mantienen habilitados en producción** a propósito. Solo describen los contratos públicos de la API (rutas, parámetros, schemas y errores), no exponen secretos, datos ni configuración interna, y permiten que quien evalúe o consuma la API la pruebe desde el contenedor. Las rutas protegidas siguen exigiendo autenticación aunque se invoquen desde Swagger.
+  - **Criterio aplicado:** se bloquea en producción todo endpoint que genere o cargue datos ficticios o que sirva solo para diagnóstico (mocks y `loggerTest`); se conserva lo que documenta sin exponer información sensible (Swagger) y lo que permite monitorear (`/api/health`).
+- **Seguridad de Cookies:**
+  - En entorno de producción (`NODE_ENV === "production"`), la cookie `currentUser` se emite con la directiva `Secure; HttpOnly; SameSite=Lax`. En desarrollo y test se emite sin requerir HTTPS para permitir pruebas locales y en herramientas de inspección.
+- **Validación estricta de variables de entorno (`src/config/env.config.js`):**
+  - Falla de inmediato en el arranque si faltan variables críticas (`PORT`, `NODE_ENV`, `MONGODB_URI`, `JWT_SECRET`).
+  - En producción, rechaza contraseñas o secretos JWT por defecto (`secret`, `changeit`, etc.) o de longitud inferior a 16 caracteres.
+  - Nunca expone los valores reales de las variables en los mensajes de error ni en los logs.
+
+### 4. Estrategia de Contenedores y Persistencia
+
+- **Dockerfile de Producción:**
+  - Basado en la imagen oficial `node:22-bookworm-slim` (soporte LTS y dependencias nativas para `bcrypt`).
+  - Utiliza `tini` como gestor de subprocesos (PID 1) para capturar y propagar apropiadamente las señales `SIGTERM`/`SIGINT`.
+  - Instalación limpia y reproducible con `npm ci --omit=dev --ignore-scripts && npm rebuild bcrypt`.
+  - Ejecución bajo el usuario sin privilegios `node` (no root).
+  - Healthcheck nativo mediante `fetch` de Node.js a `/api/health`.
+- **Estrategia de Persistencia de Uploads y Logs:**
+  - Las subidas de archivos privadas (`uploads/users`, `uploads/licenses`, `uploads/proofs`) y los registros de auditoría (`logs/`) residen en volúmenes nombrados dedicados (`shipnow_uploads_volume` y `shipnow_logs_volume`), desacoplados del ciclo de vida efímero del contenedor.
+  - *Escalabilidad Horizontal:* En un despliegue en clúster con múltiples réplicas de la API detrás de un balanceador de carga, el almacenamiento local basado en volúmenes de contenedor no es compartido entre nodos. Para escalar horizontalmente de forma productiva, la estrategia consiste en reemplazar el almacenamiento local por un servicio de almacenamiento de objetos distribuido (ej. AWS S3 o Google Cloud Storage) con URLs firmadas y acceso autenticado, manteniendo la capa de control de acceso en la API.
+- **Docker Compose (`docker-compose.yml`):**
+  - Orquesta el servicio de base de datos `mongodb` (MongoDB 7.0) y la API `api`.
+  - Aislamiento de red: El puerto 27017 de MongoDB solo se expone en la red interna `shipnow_net`, sin exponerlo hacia el sistema host.
+  - La API espera a que MongoDB esté completamente saludable (`condition: service_healthy`) antes de iniciar.
+
+### 5. Comandos para Construcción y Ejecución en Docker (Windows / PowerShell y Linux)
+
+#### 5.1 Configuración externa y generación de secretos
+
+En `docker-compose.yml`, la variable `JWT_SECRET` requiere obligatoriamente un valor externo (`${JWT_SECRET:?...}`) y no utiliza valores por defecto. Para definir variables en Windows (PowerShell) o Linux/macOS sin guardarlas en el repositorio ni exponerlas en el código:
+
+**Generación de una clave secreta criptográficamente segura:**
+```powershell
+# En PowerShell (Windows):
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+```sh
+# En Bash / Linux / macOS:
+node -e "console.log(crypto.randomBytes(32).toString('hex'))"
+```
+
+**Configuración de variables de entorno para Docker Compose:**
+```powershell
+# En PowerShell (Windows - sesión actual):
+$env:JWT_SECRET = "valor_hexadecimal_generado_de_32_o_mas_caracteres"
+$env:PORT = "3000"
+
+# O crear un archivo .env local en la raíz (ignorado por .gitignore, basado en .env.example):
+# JWT_SECRET=valor_hexadecimal_generado_de_32_o_mas_caracteres
+```
+
+> **Seguridad de secretos:** Nunca incluya secretos reales en `docker-compose.yml`, `.env.example` ni en imágenes de Docker. El archivo `.dockerignore` excluye expresamente `.env`, `node_modules` y `.git`.
+
+#### 5.2 Ciclo de vida y comandos de Docker Compose
+
+Secuencia habitual de uso (ninguno de estos pasos borra datos):
+
+```powershell
+# 1. Construir la imagen de la API
+docker compose build
+
+# 2. Iniciar la aplicación y MongoDB en segundo plano
+docker compose up -d
+
+# 3. Verificar el estado de los contenedores y los healthchecks
+#    (esperar a que 'api' figure como "healthy")
+docker compose ps
+
+# 4. Comprobar la salud de la API desde el equipo (debe responder status 200)
+Invoke-RestMethod http://localhost:3000/api/health
+
+# 5. Probar un endpoint principal (listado público de productos, paginado)
+Invoke-RestMethod "http://localhost:3000/api/products?page=1&limit=5"
+
+# 6. Abrir la documentación Swagger en el navegador
+Start-Process http://localhost:3000/api/docs/
+
+# 7. Consultar los logs en tiempo real (Ctrl+C para dejar de seguirlos)
+docker compose logs -f api
+
+# 8. Reiniciar solo la API (los volúmenes y los datos se conservan)
+docker compose restart api
+
+# 9. Apagado ordenado: detiene y elimina los contenedores,
+#    pero CONSERVA los volúmenes de base de datos, uploads y logs
+docker compose down
+
+# 10. Volver a levantar más tarde con los mismos datos
+docker compose up -d
+```
+
+En Linux/macOS, los pasos 4 a 6 equivalen a `curl http://localhost:3000/api/health`, `curl "http://localhost:3000/api/products?page=1&limit=5"` y abrir `http://localhost:3000/api/docs/` en el navegador.
+
+##### Limpieza destructiva (no forma parte del uso habitual)
+
+> ⚠️ **No ejecutar como parte de la secuencia anterior.** El siguiente comando elimina los volúmenes `shipnow_mongo_data`, `shipnow_uploads_volume` y `shipnow_logs_volume`, y con ellos **todos los datos persistidos** (base de datos, documentos subidos y logs). No se puede deshacer. Usarlo solo si se quiere empezar desde cero de forma deliberada.
+
+```powershell
+docker compose down -v
+```
+
+#### 5.3 Red y conectividad: Localhost vs Red Interna de Compose
+
+- **Acceso desde el Host (Navegador, Postman, Swagger UI):**
+  La API expone el puerto `3000:3000`, por lo que desde la máquina anfitriona se accede mediante `http://localhost:3000/api/health` o `http://localhost:3000/api/docs/`.
+- **Comunicación Interna entre Contenedores:**
+  Dentro de la red bridge de Compose (`shipnow_net`), los contenedores se comunican utilizando los nombres de servicio como nombres de host DNS. La API se conecta a MongoDB mediante:
+  `mongodb://mongodb:27017/shipnow` (usando el nombre de servicio `mongodb`, **no** `localhost`).
+  El puerto `27017` de MongoDB no se expone al host para garantizar aislamiento y principio de menor privilegio.
+
+#### 5.4 Cookies de Sesión: HTTP Local vs HTTPS en Producción
+
+- En **desarrollo y pruebas locales** (`NODE_ENV=development` o `test`), la cookie `currentUser` se emite con `HttpOnly; SameSite=Lax` sin la bandera `Secure`, permitiendo que funcione sobre `http://localhost:3000`.
+- En **producción** (`NODE_ENV=production`), la API fuerza la directiva `Secure; HttpOnly; SameSite=Lax`. Si la API corre en un contenedor detrás de un proxy inverso o balanceador de carga (Nginx, Traefik, AWS ALB), el proxy debe gestionar la terminación TLS/HTTPS y reenviar las cabeceras `X-Forwarded-Proto: https` y `X-Forwarded-For`.
+
+#### 5.5 Persistencia y Permisos de Volúmenes (Windows y Linux)
+
+- Los datos de MongoDB residen en el volumen nombrado `mongo_data` (`/data/db`).
+- Los archivos subidos residen en el volumen nombrado `shipnow_uploads` (`/app/uploads`).
+- Los logs residen en el volumen nombrado `shipnow_logs` (`/app/logs`).
+- **Consideraciones de Permisos:**
+  - El contenedor de la API corre bajo el usuario sin privilegios `node` (UID/GID 1000).
+  - En Linux, si se usan montajes vinculados (*bind mounts*) en lugar de volúmenes nombrados, el directorio anfitrión debe pertenecer al UID 1000 (`chown -R 1000:1000 ./uploads ./logs`).
+  - En Windows con Docker Desktop (WSL 2 backend), los volúmenes nombrados gestionan automáticamente los permisos POSIX de forma transparente, evitando errores de permisos de escritura.
+
+#### 5.6 Particularidades del Apagado Ordenado (*Graceful Shutdown*)
+
+- **Linux / Docker:**
+  Cuando Docker detiene un contenedor (`docker compose stop` o `docker compose down`), envía la señal `SIGTERM` al proceso con PID 1 (`tini`), que la propaga a Node.js. Node.js ejecuta el manejador de apagado: deja de aceptar nuevas conexiones HTTP (`server.close()`), espera que las peticiones en curso terminen, desconecta Mongoose (`mongoose.disconnect()`) y drena el logger Winston (`finishLogger()`). Si el proceso no finaliza en el tiempo de gracia (10s por defecto), Docker envía `SIGKILL`.
+- **Windows (Consola local / PowerShell):**
+  Al presionar `CTRL+C`, Windows emite un evento de consola que Node.js captura como señal `SIGINT`. El manejador de apagado de ShipNow captura tanto `SIGTERM` como `SIGINT`, garantizando la misma secuencia limpia de desconexión y vaciado de logs.
+- **Verificación de logs de apagado:**
+  En los logs de la API (`docker compose logs api` o en `logs/application.log`), se observan los eventos estructurados correspondientes:
+  `{"level":"info","message":"Señal SIGTERM recibida. Iniciando apagado ordenado..."}` y
+  `{"level":"info","message":"Apagado ordenado finalizado con éxito."}`.
+
+> **Nota sobre disponibilidad local de Docker:** Si Docker no está instalado o en ejecución en la máquina anfitriona (por ejemplo, entornos de desarrollo sin Docker Desktop instalado o con el servicio detenido), la API y todas sus suites de prueba se ejecutan directamente sobre Node.js nativo con MongoDB local en `127.0.0.1:27017`.
+
+### 6. Ejecución de la Suite de Pruebas del Módulo 8
+
+```sh
+# Ejecutar suite funcional del Módulo 8 (31 pruebas automatizadas):
+npm run test:module8
+```
+
+La suite cubre exhaustivamente los 10 ejes clave:
+1. **Health Check (`GET /api/health`):** Comprobación del contrato, uptime, formato ISO 8601 y verificación estricta de no exposición de URIs de MongoDB, credenciales ni rutas del sistema.
+2. **Paginación determinista en `/api/users`:** Ordenamiento estricto `{ createdAt: -1, _id: -1 }` con verificación de IDs y desempate, límite por defecto de 50 registros ante más de 55 usuarios sembrados, límite máximo de 100, rechazo de 101 con 400 `INVALID_INPUT_DATA`, rechazo de decimales, negativos, texto, parámetros repetidos y filtros desconocidos, y filtro por rol.
+3. **Paginación determinista y filtros en `/api/products`:** Límite máximo de 100, ordenamiento determinista, rechazo de query params inválidos con 400 `INVALID_INPUT_DATA`, y combinación de filtros (`status`, `search`, `minPrice`, `maxPrice`).
+4. **Paginación y límites en `/api/orders` y `/api/deliveries`:** Rechazo de `limit` superior a 100 y de filtros no permitidos.
+5. **Mitigación de DoS por tamaño de carga útil:** Rechazo de cuerpos JSON masivos (> 1MB) respondiendo HTTP 413 con formato uniforme `{ status: "error", statusCode: 413, message, error }`.
+6. **Efectividad de `LOG_LEVEL` en Winston:** Validación de que `LOG_LEVEL=warning` escribe fatal, error y warning pero filtra info, http y debug en `application.log`, mientras `error.log` preserva estrictamente niveles de error (fatal y error); verificación de nivel `http`.
+7. **Contratos OpenAPI (Swagger):** Verificación de parámetros `page` y `limit` (tipos, mínimos, máximos, valores predeterminados) y respuesta 400 en `GET /api/users` y `GET /api/products`.
+8. **Gestión de Apagado Ordenado (*Graceful Shutdown*):** Verificación de orden (`server.close` -> `mongoose.disconnect` -> `finishLogger` -> `exit(0)`), espera de peticiones en vuelo, descarte de señales repetidas, manejo de errores de cierre con código de salida 1, y temporizador de emergencia (timeout).
+9. **Validación de Errores de Arranque en Procesos Aislados:** Procesos hijos independientes sin archivo `.env` que validan fallos limpios al faltar `PORT` o `JWT_SECRET`, rechazo de claves inseguras en producción y rechazo de valores inválidos de `PORT` y `NODE_ENV` sin eco de valores sensibles ni filtración de secretos.
+10. **Políticas de Seguridad de Producción:** Bloqueo de `POST /api/mocks/seed`, deshabilitación de `/api/mocks/*`, deshabilitación de `GET /api/loggerTest`, y configuración de `secure: true` en la cookie `currentUser`.
+
+### 7. Variables de entorno, archivos excluidos y servicios externos
+
+#### 7.1 Variables por entorno
+
+La misma aplicación se ejecuta en desarrollo, testing y producción; lo que cambia son los valores de las variables. Ningún valor sensible está escrito en el código: todo se lee desde el entorno y se valida en `src/config/env.config.js` al iniciar.
+
+| Variable | Desarrollo (`npm run dev`) | Testing (`npm test` y suites) | Producción (Docker Compose) | Obligatoria |
+|---|---|---|---|---|
+| `PORT` | `3000` | La define cada suite | `3000` dentro del contenedor | Sí |
+| `NODE_ENV` | `development` | `test` | `production` | Sí |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/shipnow_dev` | Base temporal creada y eliminada por cada suite | `mongodb://mongodb:27017/shipnow_prod` (red interna de Compose) | Sí |
+| `JWT_SECRET` | Valor propio en `.env` | Valor ficticio definido por la suite | Valor externo obligatorio (ver 5.1); en producción se rechazan secretos triviales o de menos de 16 caracteres | Sí |
+| `JWT_EXPIRES_IN` | `1h` | La define la suite | `1h` | Sí |
+| `LOG_LEVEL` | `debug` por defecto | `debug` por defecto | `info` por defecto | No |
+| `LOG_DIR` / `UPLOAD_DIR` | `./logs` / `./uploads` | Directorios temporales por suite | `/app/logs` / `/app/uploads` (volúmenes) | No |
+| `LOG_MAX_SIZE` / `LOG_MAX_FILES` | Valores de `.env.example` | Valores de la suite | `5242880` / `5` | No |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Solo para `npm run seed:admin` | No se usan | Solo para `npm run seed:admin` | No |
+
+Si falta una variable obligatoria o tiene un valor inválido, la API **no arranca**: muestra qué variable falla y por qué (sin mostrar su valor) y termina con código de salida 1.
+
+**Servicios externos:** la API no consume servicios externos (correo, pagos, almacenamiento en la nube, etc.); su única dependencia es MongoDB, configurada con `MONGODB_URI`. Por eso no hay variables de URLs externas. Si en el futuro se incorpora uno, su URL y credenciales deberán agregarse como variables de entorno, validarse en `env.config.js` y documentarse en `.env.example`.
+
+#### 7.2 Archivos que no deben subirse al repositorio
+
+`.gitignore` excluye estos archivos y `.dockerignore` evita además copiarlos dentro de la imagen:
+
+| Archivo o carpeta | Motivo |
+|---|---|
+| `.env` y cualquier `.env.*` (excepto `.env.example`) | Contiene secretos y URIs reales |
+| `node_modules/` | Se reinstala con `npm ci`; dentro de la imagen se instala con las dependencias de producción |
+| `logs/` y `*.log` | Registros generados en ejecución; en Docker viven en el volumen `shipnow_logs_volume` |
+| `uploads/` | Documentos y comprobantes subidos por usuarios; en Docker viven en el volumen `shipnow_uploads_volume` |
+| `coverage/` y archivos temporales (`tmp/`, `*.tmp`, `*.swp`, `Thumbs.db`, `.DS_Store`) | Resultados y residuos locales |
+
+Sí se suben: `.env.example` (solo con placeholders), `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `package-lock.json`, el código fuente, los tests y este README.
+
+#### 7.3 Logs y uploads
+
+- **Logs:** Winston escribe en consola, en `application.log` (según `LOG_LEVEL`) y en `error.log` (solo `error` y `fatal`), con rotación por tamaño (`LOG_MAX_SIZE`) y cantidad de archivos (`LOG_MAX_FILES`). Los secretos, tokens, hashes y URIs se redactan antes de escribirse. En producción el nivel por defecto es `info`, así que no se registran los mensajes `http` y `debug` de cada petición.
+- **Uploads:** los archivos se guardan fuera del código, en `UPLOAD_DIR`. Tienen un tamaño máximo de 5 MiB y solo se aceptan los tipos permitidos, validados por extensión, MIME y contenido. Primero pasan por una carpeta temporal y después se mueven a su destino. En Docker se conservan en un volumen aunque el contenedor se recree. Este almacenamiento local sirve para un solo servidor; para escalar a varias réplicas habría que reemplazarlo por un almacenamiento de objetos (ver sección 4).

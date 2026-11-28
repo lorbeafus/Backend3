@@ -14,6 +14,15 @@ import {
 
 const DEFAULT_MOCK_PASSWORD = "mockPassword123";
 
+const assertNotProduction = () => {
+    if (config.NODE_ENV === "production") {
+        throw new AppError(
+            ERROR_DICTIONARY.INSUFFICIENT_PERMISSIONS,
+            "La generación de datos de prueba simulados (mocks) está deshabilitada en producción"
+        );
+    }
+};
+
 /**
  * Servicio de Mocking para ShipNow API (Preentrega 3 - Módulo 3).
  * Provee:
@@ -30,6 +39,7 @@ export class MocksService {
      * Nunca devuelve contraseñas ni hashes.
      */
     getMockUsers(rawQty) {
+        assertNotProduction();
         const qty = parsePositiveIntegerQty(rawQty, 10, 100);
         logger.debug("Generación de mocks solicitada", { event: "mock_generated", entity: "users", count: qty });
         const users = [];
@@ -44,6 +54,7 @@ export class MocksService {
      * Nunca devuelve contraseñas ni hashes.
      */
     getMockDrivers(rawQty) {
+        assertNotProduction();
         const qty = parsePositiveIntegerQty(rawQty, 10, 100);
         logger.debug("Generación de mocks solicitada", { event: "mock_generated", entity: "drivers", count: qty });
         const drivers = [];
@@ -59,6 +70,7 @@ export class MocksService {
      * incluye los usuarios generados en memoria asociados.
      */
     getMockOrders(rawQty) {
+        assertNotProduction();
         const qty = parsePositiveIntegerQty(rawQty, 10, 100);
         logger.debug("Generación de mocks solicitada", { event: "mock_generated", entity: "orders", count: qty });
         const users = [];
@@ -83,6 +95,7 @@ export class MocksService {
      * (pedidos, clientes y repartidores).
      */
     getMockDeliveries(rawQty) {
+        assertNotProduction();
         const qty = parsePositiveIntegerQty(rawQty, 10, 100);
         logger.debug("Generación de mocks solicitada", { event: "mock_generated", entity: "deliveries", count: qty });
         const users = [];

@@ -71,4 +71,9 @@ const deliverySchema = new Schema(
     }
 );
 
+deliverySchema.index({ order: 1 });
+deliverySchema.index({ driver: 1, createdAt: -1 });
+deliverySchema.index({ status: 1 });
+deliverySchema.index({ createdAt: -1, _id: -1 });
+
 export const deliveryModel = model("Delivery", deliverySchema);

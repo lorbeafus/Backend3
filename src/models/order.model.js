@@ -77,4 +77,8 @@ const orderSchema = new Schema(
     }
 );
 
+orderSchema.index({ user: 1, createdAt: -1 });
+orderSchema.index({ status: 1 });
+orderSchema.index({ createdAt: -1, _id: -1 });
+
 export const orderModel = model("Order", orderSchema);
