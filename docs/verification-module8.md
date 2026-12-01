@@ -12,6 +12,28 @@ powershell -ExecutionPolicy Bypass -File .\docs\evidencias\modulo8\verificar-doc
 
 El script no muestra ni guarda el `JWT_SECRET` y no borra volúmenes (no usa `docker compose down -v`).
 
+### Comprobación equivalente en Bash (Linux / macOS / Git Bash / WSL)
+
+El script de verificación está escrito para PowerShell. En Bash se pueden repetir las mismas comprobaciones a mano:
+
+```sh
+export JWT_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+docker compose build api && docker compose up -d
+docker compose ps                                                   # api y mongodb en (healthy)
+curl -s http://localhost:3000/api/health                            # 200, environment: production
+curl -s "http://localhost:3000/api/products?page=1&limit=5"         # 200
+curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:3000/api/products?limit=101"   # 400
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/docs/                  # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/mocks/users            # 403
+docker compose exec -T api sh -c 'ls -a /app; [ -e /app/.env ] && echo "HAY .env" || echo "sin .env"'
+docker compose stop api && docker compose logs api --no-log-prefix --tail 8               # apagado ordenado
+docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -a -q api)"                  # 0
+docker compose up -d
+docker compose exec -T api sh -c 'echo prueba > /app/uploads/prueba-persistencia.txt'
+docker compose down && docker compose up -d                          # sin -v: conserva volúmenes
+docker compose exec -T api sh -c 'cat /app/uploads/prueba-persistencia.txt && rm /app/uploads/prueba-persistencia.txt'
+```
+
 ## Resumen de resultados
 
 | Comprobación | Resultado |

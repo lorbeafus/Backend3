@@ -16,7 +16,7 @@ cd Backend3
 npm ci
 ```
 
-Copiar `.env.example` a `.env` (`Copy-Item .env.example .env` en PowerShell)
+Copiar `.env.example` a `.env` (`Copy-Item .env.example .env` en PowerShell o `cp .env.example .env` en Bash)
 y completar la conexión y un secreto JWT propio. Ejecutar:
 
 ```sh
@@ -49,17 +49,17 @@ Contraseñas: al menos 6 caracteres al registrar; máximo 72 **bytes UTF-8** en 
 y login usando bcrypt. No se aceptan solo espacios ni se recortan contraseñas válidas.
 El registro público siempre asigna USER, aunque se envíe ADMIN o DRIVER.
 
-### Primer arranque paso a paso (PowerShell)
+### Primer arranque paso a paso (PowerShell o Bash)
 
 1. Instalá Node.js y MongoDB Community Server, o prepará una conexión a Atlas. MongoDB debe estar funcionando antes de arrancar la API.
 2. Cloná el repositorio e instalá las dependencias con los comandos anteriores (`npm ci`).
-3. En la raíz del proyecto, ejecutá `Copy-Item .env.example .env`. Editá `.env`: `PORT=3000`, `NODE_ENV=development`, `MONGODB_URI=mongodb://127.0.0.1:27017/shipnow_dev`, `JWT_EXPIRES_IN=1h` y un `JWT_SECRET` propio, largo y aleatorio. El secreto de ejemplo debe reemplazarse. Si usás Atlas, poné su URI y habilitá la conexión desde tu equipo.
+3. En la raíz del proyecto, ejecutá `Copy-Item .env.example .env` (PowerShell) o `cp .env.example .env` (Bash). Editá `.env`: `PORT=3000`, `NODE_ENV=development`, `MONGODB_URI=mongodb://127.0.0.1:27017/shipnow_dev`, `JWT_EXPIRES_IN=1h` y un `JWT_SECRET` propio, largo y aleatorio. El secreto de ejemplo debe reemplazarse. Si usás Atlas, poné su URI y habilitá la conexión desde tu equipo.
 4. Para evaluar rutas de administrador, completá también `ADMIN_EMAIL` y `ADMIN_PASSWORD` con valores propios y ejecutá `npm run seed:admin`. Este paso es opcional para arrancar la API y necesario para disponer de un ADMIN nuevo.
 5. Ejecutá `npm start` y dejá esa terminal abierta. Esperá la confirmación de conexión y de inicio del servidor. `npm run dev` es una alternativa; no ejecutes ambos a la vez en el mismo puerto.
 6. Abrí `http://localhost:3000/api/health`: debe responder 200. Después abrí `http://localhost:3000/api/docs/`. Si cambiaste PORT, usá ese puerto en ambas direcciones.
 7. Seguí el flujo de login y las pruebas de Swagger indicadas abajo. Detené el servidor con Ctrl+C al terminar.
 
-Si MongoDB local está instalado como servicio de Windows, podés comprobar su estado con `Get-Service MongoDB` e iniciarlo con `Start-Service MongoDB` desde PowerShell con permisos de administrador. Si no existe ese servicio, iniciá tu instalación de MongoDB por su mecanismo habitual. MongoDB Compass es un cliente: abrirlo no inicia por sí solo el servidor.
+Si MongoDB local está instalado como servicio de Windows, podés comprobar su estado con `Get-Service MongoDB` e iniciarlo con `Start-Service MongoDB` desde PowerShell con permisos de administrador. En Linux, el equivalente es `sudo systemctl status mongod` y `sudo systemctl start mongod`; en macOS con Homebrew, `brew services start mongodb-community`. Si no existe ese servicio, iniciá tu instalación de MongoDB por su mecanismo habitual. MongoDB Compass es un cliente: abrirlo no inicia por sí solo el servidor.
 
 Para probar la documentación, mantené MongoDB local disponible en `127.0.0.1:27017` y ejecutá `npm run test:docs` desde otra terminal en la raíz del proyecto. Esta prueba inicia su propio servidor temporal: no necesita `npm start` ni las credenciales del ADMIN personal. Una conexión Atlas en `.env` no reemplaza el MongoDB local requerido por esta suite.
 
@@ -425,10 +425,10 @@ El proyecto incorpora una suite de pruebas funcionales end-to-end organizada baj
 - **Supertest (7.x):** Cliente HTTP que interactúa directamente con la aplicación Express sobre servidores efímeros. Utiliza `request.agent(app)` para gestionar la cookie HttpOnly `currentUser` recibida en `POST /api/sessions/login` y reenviarla automáticamente en endpoints protegidos, emulando fielmente el flujo de un navegador.
 
 ```sh
-# Ejecutar suite funcional completa del Módulo 6 (117 pruebas (116 funcionales HTTP y 1 de integración del servicio)):
+# Ejecutar solo la suite del Módulo 6 (117 pruebas: 116 funcionales HTTP y 1 de integración del servicio):
 npm run test:module6
 
-# Comando estándar de testing (alias documentado de test:module6):
+# Comando estándar de testing: ejecuta en secuencia las suites Mocha de los módulos 6, 7 y 8:
 npm test
 ```
 
@@ -538,7 +538,7 @@ npm run test:module6
 
 No hay que instalar Mocha globalmente ni ejecutar npm start. Los scripts encuentran el binario local. Mocha, Chai y Supertest están declarados como devDependencies y también incluidos en package-lock.json. `npm ci --include=dev` instala explícitamente las herramientas aunque el entorno esté configurado para omitir dependencias de desarrollo. Una instalación con `--omit=dev` está destinada a producción y no permite ejecutar esta suite. Si aparece “mocha no se reconoce” o “mocha: not found”, revisá la instalación y usá el comando indicado; no reemplaces la suite ni omitas pruebas.
 
-Cada ejecución crea y elimina su propia base temporal; no realizar limpieza manual entre comandos. `npm test` y `npm run test:module6` ejecutan la misma suite completa del módulo 6; las suites anteriores conservan sus comandos independientes.
+Cada ejecución crea y elimina su propia base temporal; no realizar limpieza manual entre comandos. `npm test` ejecuta en secuencia las suites Mocha de los módulos 6, 7 y 8 (117 + 59 + 34 pruebas) y se detiene en la primera que falle; `npm run test:module6`, `npm run test:module7` y `npm run test:module8` siguen disponibles para correr cada suite por separado. `npm run test:all` agrega además las suites `node:test` de documentación, logística y módulo 4. Los mismos comandos funcionan igual en PowerShell y en Bash.
 
 `state_edges.test.js` agrega 29 casos HTTP: las nueve transiciones prohibidas entre estados válidos de entrega, repetición de los cuatro estados sin escrituras, avance a failed, estados ausentes, nulos, numéricos o desconocidos, cancelaciones prohibidas según rol y estado, y cancelación ADMIN en tránsito con repetición idempotente. Los rechazos verifican el contrato de error y que el pedido no cambie. En las transiciones prohibidas de entrega también se comprueba que su snapshot persistido permanezca intacto.
 ### Dependencias corregidas y mantenimiento
@@ -638,8 +638,8 @@ En `docker-compose.yml`, la variable `JWT_SECRET` requiere obligatoriamente un v
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 ```sh
-# En Bash / Linux / macOS:
-node -e "console.log(crypto.randomBytes(32).toString('hex'))"
+# En Bash (Linux / macOS / Git Bash / WSL):
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
 **Configuración de variables de entorno para Docker Compose:**
@@ -648,15 +648,31 @@ node -e "console.log(crypto.randomBytes(32).toString('hex'))"
 $env:JWT_SECRET = "valor_hexadecimal_generado_de_32_o_mas_caracteres"
 $env:PORT = "3000"
 
+# Alternativa: generar y asignar en un solo paso, sin mostrar el valor
+$env:JWT_SECRET = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
 # O crear un archivo .env local en la raíz (ignorado por .gitignore, basado en .env.example):
 # JWT_SECRET=valor_hexadecimal_generado_de_32_o_mas_caracteres
 ```
+```sh
+# En Bash (sesión actual): generar y exportar sin mostrar el valor
+export JWT_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+export PORT=3000
+echo "${#JWT_SECRET}"   # muestra solo la longitud (64)
+
+# O crear un archivo .env local en la raíz (ignorado por .gitignore):
+# cp .env.example .env   y completar JWT_SECRET
+```
+
+Las variables definidas así duran solo mientras la terminal esté abierta; en una terminal nueva hay que volver a definirlas.
 
 > **Seguridad de secretos:** Nunca incluya secretos reales en `docker-compose.yml`, `.env.example` ni en imágenes de Docker. El archivo `.dockerignore` excluye expresamente `.env`, `node_modules` y `.git`.
 
 #### 5.2 Ciclo de vida y comandos de Docker Compose
 
-Secuencia habitual de uso (ninguno de estos pasos borra datos):
+Secuencia habitual de uso (ninguno de estos pasos borra datos). Los comandos `docker` son idénticos en PowerShell y en Bash; cambian solo los de prueba HTTP y apertura del navegador.
+
+**PowerShell (Windows):**
 
 ```powershell
 # 1. Construir la imagen de la API
@@ -692,13 +708,49 @@ docker compose down
 docker compose up -d
 ```
 
-En Linux/macOS, los pasos 4 a 6 equivalen a `curl http://localhost:3000/api/health`, `curl "http://localhost:3000/api/products?page=1&limit=5"` y abrir `http://localhost:3000/api/docs/` en el navegador.
+**Bash (Linux / macOS / Git Bash / WSL):**
+
+```sh
+# 1. Construir la imagen de la API
+docker compose build
+
+# 2. Iniciar la aplicación y MongoDB en segundo plano
+docker compose up -d
+
+# 3. Verificar el estado de los contenedores y los healthchecks
+#    (esperar a que 'api' figure como "healthy")
+docker compose ps
+
+# 4. Comprobar la salud de la API desde el equipo (debe responder status 200)
+curl -i http://localhost:3000/api/health
+
+# 5. Probar un endpoint principal (listado público de productos, paginado)
+curl "http://localhost:3000/api/products?page=1&limit=5"
+
+# 6. Abrir la documentación Swagger en el navegador
+#    (Linux: xdg-open · macOS: open · Git Bash en Windows: start)
+xdg-open http://localhost:3000/api/docs/
+
+# 7. Consultar los logs en tiempo real (Ctrl+C para dejar de seguirlos)
+docker compose logs -f api
+
+# 8. Reiniciar solo la API (los volúmenes y los datos se conservan)
+docker compose restart api
+
+# 9. Apagado ordenado: detiene y elimina los contenedores,
+#    pero CONSERVA los volúmenes de base de datos, uploads y logs
+docker compose down
+
+# 10. Volver a levantar más tarde con los mismos datos
+docker compose up -d
+```
 
 ##### Limpieza destructiva (no forma parte del uso habitual)
 
 > ⚠️ **No ejecutar como parte de la secuencia anterior.** El siguiente comando elimina los volúmenes `shipnow_mongo_data`, `shipnow_uploads_volume` y `shipnow_logs_volume`, y con ellos **todos los datos persistidos** (base de datos, documentos subidos y logs). No se puede deshacer. Usarlo solo si se quiere empezar desde cero de forma deliberada.
 
-```powershell
+```sh
+# Igual en PowerShell y en Bash
 docker compose down -v
 ```
 
@@ -734,16 +786,19 @@ docker compose down -v
   Al presionar `CTRL+C`, Windows emite un evento de consola que Node.js captura como señal `SIGINT`. El manejador de apagado de ShipNow captura tanto `SIGTERM` como `SIGINT`, garantizando la misma secuencia limpia de desconexión y vaciado de logs.
 - **Verificación de logs de apagado:**
   En los logs de la API (`docker compose logs api` o en `logs/application.log`), se observan los eventos estructurados correspondientes:
-  `{"level":"info","message":"Señal SIGTERM recibida. Iniciando apagado ordenado..."}` y
-  `{"level":"info","message":"Apagado ordenado finalizado con éxito."}`.
+  `{"event":"shutdown_started","level":"info","message":"Señal SIGTERM recibida: iniciando apagado ordenado (graceful shutdown)"}`, luego `http_closed` y `database_disconnected`, y por último
+  `{"event":"shutdown_completed","level":"info","message":"Apagado ordenado completado: servidor HTTP y MongoDB cerrados; finalizando registros"}`.
 
 > **Nota sobre disponibilidad local de Docker:** Si Docker no está instalado o en ejecución en la máquina anfitriona (por ejemplo, entornos de desarrollo sin Docker Desktop instalado o con el servicio detenido), la API y todas sus suites de prueba se ejecutan directamente sobre Node.js nativo con MongoDB local en `127.0.0.1:27017`.
 
 ### 6. Ejecución de la Suite de Pruebas del Módulo 8
 
 ```sh
-# Ejecutar suite funcional del Módulo 8 (31 pruebas automatizadas):
+# Ejecutar solo la suite funcional del Módulo 8 (34 pruebas automatizadas):
 npm run test:module8
+
+# Ejecutar las suites de los módulos 6, 7 y 8 en secuencia (igual en PowerShell y Bash):
+npm test
 ```
 
 La suite cubre exhaustivamente los 10 ejes clave:
@@ -755,7 +810,7 @@ La suite cubre exhaustivamente los 10 ejes clave:
 6. **Efectividad de `LOG_LEVEL` en Winston:** Validación de que `LOG_LEVEL=warning` escribe fatal, error y warning pero filtra info, http y debug en `application.log`, mientras `error.log` preserva estrictamente niveles de error (fatal y error); verificación de nivel `http`.
 7. **Contratos OpenAPI (Swagger):** Verificación de parámetros `page` y `limit` (tipos, mínimos, máximos, valores predeterminados) y respuesta 400 en `GET /api/users` y `GET /api/products`.
 8. **Gestión de Apagado Ordenado (*Graceful Shutdown*):** Verificación de orden (`server.close` -> `mongoose.disconnect` -> `finishLogger` -> `exit(0)`), espera de peticiones en vuelo, descarte de señales repetidas, manejo de errores de cierre con código de salida 1, y temporizador de emergencia (timeout).
-9. **Validación de Errores de Arranque en Procesos Aislados:** Procesos hijos independientes sin archivo `.env` que validan fallos limpios al faltar `PORT` o `JWT_SECRET`, rechazo de claves inseguras en producción y rechazo de valores inválidos de `PORT` y `NODE_ENV` sin eco de valores sensibles ni filtración de secretos.
+9. **Validación de Errores de Arranque en Procesos Aislados:** Procesos hijos independientes sin archivo `.env` que validan fallos limpios al faltar `PORT` o `JWT_SECRET`, rechazo de claves inseguras en producción y rechazo de valores inválidos de `PORT` y `NODE_ENV` sin eco de valores sensibles ni filtración de secretos. Además, un arranque real de `server.js` contra un MongoDB inaccesible comprueba que el log informe la etapa (`conexión a MongoDB`) y el motivo del error (por ejemplo `MongooseServerSelectionError: connect ECONNREFUSED 127.0.0.1:1`) sin exponer la URI ni las credenciales, y que el proceso termine con código 1 sin quedar colgado.
 10. **Políticas de Seguridad de Producción:** Bloqueo de `POST /api/mocks/seed`, deshabilitación de `/api/mocks/*`, deshabilitación de `GET /api/loggerTest`, y configuración de `secure: true` en la cookie `currentUser`.
 
 ### 7. Variables de entorno, archivos excluidos y servicios externos
@@ -797,4 +852,6 @@ Sí se suben: `.env.example` (solo con placeholders), `Dockerfile`, `.dockerigno
 #### 7.3 Logs y uploads
 
 - **Logs:** Winston escribe en consola, en `application.log` (según `LOG_LEVEL`) y en `error.log` (solo `error` y `fatal`), con rotación por tamaño (`LOG_MAX_SIZE`) y cantidad de archivos (`LOG_MAX_FILES`). Los secretos, tokens, hashes y URIs se redactan antes de escribirse. En producción el nivel por defecto es `info`, así que no se registran los mensajes `http` y `debug` de cada petición.
+- **Errores de arranque:** si la API no puede iniciar, el log `startup_failed` y la salida de error indican la etapa que falló y el motivo, sin la URI de MongoDB ni credenciales. Ejemplo con MongoDB apagado:
+  `[FATAL] No se pudo iniciar ShipNow durante la etapa: conexión a MongoDB.` / `Motivo: MongooseServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017`. Los errores de variables de entorno se informan aparte, con el nombre de cada variable y el motivo, sin sus valores.
 - **Uploads:** los archivos se guardan fuera del código, en `UPLOAD_DIR`. Tienen un tamaño máximo de 5 MiB y solo se aceptan los tipos permitidos, validados por extensión, MIME y contenido. Primero pasan por una carpeta temporal y después se mueven a su destino. En Docker se conservan en un volumen aunque el contenedor se recree. Este almacenamiento local sirve para un solo servidor; para escalar a varias réplicas habría que reemplazarlo por un almacenamiento de objetos (ver sección 4).

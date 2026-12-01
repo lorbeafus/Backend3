@@ -1,14 +1,22 @@
 // Importación dinámica: permite capturar fallos de validación de configuración.
 import { logger, finishLogger } from "./config/logger.js";
 import { createShutdownHandler } from "./utils/shutdown.js";
+import { describeStartupError } from "./utils/startupError.js";
+
+// Etapa en curso: permite indicar en qué paso falló el arranque.
+let startupStage = "validación de configuración";
 
 try {
     const { config } = await import("./config/index.js");
+    startupStage = "preparación del almacenamiento de archivos";
     const { initStorage } = await import("./utils/storage.js");
     await initStorage();
+    startupStage = "carga de la aplicación";
     const { default: app } = await import("./app.js");
+    startupStage = "conexión a MongoDB";
     const { connectDB } = await import("./config/database.js");
     await connectDB();
+    startupStage = "inicio del servidor HTTP";
     const mongoose = (await import("mongoose")).default;
 
     const server = app.listen(config.PORT, () => {
@@ -50,11 +58,20 @@ try {
             `\n[FATAL] Error de configuración de variables de entorno al iniciar:\n - ${details.join("\n - ")}\nVerificá tu archivo .env contra .env.example.\n\n`
         );
     } else {
-        logger.fatal("No se pudo iniciar ShipNow: fallo en conexión a base de datos o arranque de servidor", {
+        // Motivo real del fallo (tipo, código y mensaje) sin la URI ni credenciales.
+        const { name, code, reason } = describeStartupError(error, {
+            secrets: [process.env.MONGODB_URI, process.env.JWT_SECRET],
+        });
+        const detail = `${name}${code ? ` [${code}]` : ""}: ${reason}`;
+        logger.fatal(`No se pudo iniciar ShipNow durante la etapa: ${startupStage}`, {
             event: "startup_failed",
+            stage: startupStage,
+            errorName: name,
+            errorCode: code,
+            reason,
         });
         process.stderr.write(
-            "\n[FATAL] No se pudo iniciar ShipNow: fallo en conexión a base de datos o arranque de servidor.\n\n"
+            `\n[FATAL] No se pudo iniciar ShipNow durante la etapa: ${startupStage}.\nMotivo: ${detail}\n\n`
         );
     }
     await finishLogger();

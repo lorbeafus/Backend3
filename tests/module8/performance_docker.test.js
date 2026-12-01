@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import app from "../../src/app.js";
 import { userModel } from "../../src/models/user.model.js";
 import { productModel } from "../../src/models/product.model.js";
@@ -16,6 +17,7 @@ import { USER_ROLES, PRODUCT_STATUS, ERROR_DICTIONARY } from "../../src/constant
 import { config } from "../../src/config/index.js";
 import { configureLogger, finishLogger } from "../../src/config/logger.js";
 import { createShutdownHandler } from "../../src/utils/shutdown.js";
+import { describeStartupError } from "../../src/utils/startupError.js";
 import { usersPaths } from "../../src/docs/paths/users.paths.js";
 import { productsPaths } from "../../src/docs/paths/products.paths.js";
 
@@ -827,6 +829,64 @@ describe("Módulo 8 - Performance, Escalabilidad y Docker", () => {
             // Comprobar que NO se imprimió el valor recibido
             expect(failed.stderr).to.not.include(rawBogusPort);
             expect(failed.stderr).to.not.include(rawBogusEnv);
+        });
+
+        it("describeStartupError debe conservar tipo, código y motivo ocultando URIs y credenciales", () => {
+            const uri = "mongodb://usuario_ficticio:CLAVE_FICTICIA_SECRETA@cluster-ficticio.example.net/shipnow";
+            const error = new Error(`Fallo de autenticación al conectar con ${uri} (bad auth)`);
+            error.name = "MongoServerError";
+            error.code = 18;
+
+            const described = describeStartupError(error, { secrets: [uri] });
+
+            expect(described.name).to.equal("MongoServerError");
+            expect(described.code).to.equal("18");
+            expect(described.reason).to.include("Fallo de autenticación");
+            expect(described.reason).to.include("bad auth");
+            expect(described.reason).to.not.include("CLAVE_FICTICIA_SECRETA");
+            expect(described.reason).to.not.include("usuario_ficticio");
+            expect(described.reason).to.not.include("mongodb://");
+
+            const embedded = describeStartupError(new Error("conexión rechazada: mongodb+srv://otro:clave_x@host.example/db"));
+            expect(embedded.reason).to.include("[URI oculta]");
+            expect(embedded.reason).to.not.include("clave_x");
+            expect(describeStartupError(undefined).reason).to.equal("sin detalle");
+        });
+
+        it("debe informar etapa y motivo cuando MongoDB no está disponible, sin exponer la URI y terminando con código 1", async function () {
+            // La selección de servidor de Mongoose espera hasta 10 s antes de fallar.
+            this.timeout(40000);
+            const serverPath = fileURLToPath(new URL("../../src/server.js", import.meta.url));
+            const unreachableUri = "mongodb://usuario_ficticio:CLAVE_FICTICIA_SECRETA@127.0.0.1:1/shipnow_inaccesible";
+
+            let failed = null;
+            try {
+                await execute(process.execPath, [serverPath], {
+                    cwd: tempIsolatedDir,
+                    timeout: 30000, // si el proceso quedara colgado, se lo termina y el test falla
+                    env: isolatedEnv({
+                        PORT: "3097",
+                        NODE_ENV: "test",
+                        MONGODB_URI: unreachableUri,
+                        JWT_SECRET: "test-secret-min-16-chars",
+                        LOG_LEVEL: "info",
+                    }),
+                });
+            } catch (err) {
+                failed = err;
+            }
+
+            expect(failed, "el arranque debía fallar").to.exist;
+            expect(failed.killed, "el proceso no debe quedar colgado").to.not.equal(true);
+            expect(failed.code).to.equal(1);
+            expect(failed.stderr).to.include("etapa: conexión a MongoDB");
+            expect(failed.stderr).to.include("MongooseServerSelectionError");
+            expect(failed.stderr).to.match(/Motivo: .+/);
+            const output = `${failed.stdout}\n${failed.stderr}`;
+            expect(output).to.include('"event":"startup_failed"');
+            expect(output).to.not.include("CLAVE_FICTICIA_SECRETA");
+            expect(output).to.not.include("usuario_ficticio");
+            expect(output).to.not.include(unreachableUri);
         });
     });
 
