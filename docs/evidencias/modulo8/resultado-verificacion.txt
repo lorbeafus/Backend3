@@ -3,9 +3,9 @@
 ======================================================================
 VERIFICACION DOCKER - SHIPNOW - PRE-ENTREGA MODULO 8
 ======================================================================
-Fecha: 2026-11-28 16:43:25 -03:00
+Fecha: 2026-12-05 14:53:54 -03:00
 Equipo: Windows / PowerShell 5.1.26100.9818
-JWT_SECRET: definido en el entorno de la sesion (no se muestra).
+JWT_SECRET: no estaba definido; se genero uno aleatorio solo para esta ejecucion (no se muestra).
 Longitud de JWT_SECRET: 64 caracteres
 
 ======================================================================
@@ -23,15 +23,15 @@ Docker Compose version v5.7.1
 ======================================================================
 
 > docker compose build api
-#14 DONE 1.0s
+#18 DONE 1.2s
 
-#15 resolving provenance for metadata file
-#15 DONE 0.0s
+#19 resolving provenance for metadata file
+#19 DONE 0.0s
  Image shipnow-api Built
 
 > docker image ls shipnow-api
 IMAGE                ID             DISK USAGE   CONTENT SIZE   EXTRA
-shipnow-api:latest   09bcba187add        451MB          106MB
+shipnow-api:latest   127a30db707a        376MB         88.3MB
 
 ======================================================================
 3. Levantar contenedores y esperar health
@@ -49,9 +49,9 @@ shipnow-api:latest   09bcba187add        451MB          106MB
 Estado de salud de api: healthy
 
 > docker compose ps
-NAME                IMAGE         COMMAND                  SERVICE   CREATED         STATUS                   PORTS
-shipnow-api-1       shipnow-api   "/usr/bin/tini -- no…"   api       7 seconds ago   Up 6 seconds (healthy)   0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp
-shipnow-mongodb-1   mongo:7.0     "docker-entrypoint.s…"   mongodb   2 minutes ago   Up 2 minutes (healthy)   27017/tcp
+NAME                IMAGE         COMMAND                  SERVICE   CREATED         STATUS                        PORTS
+shipnow-api-1       shipnow-api   "/usr/bin/tini -- no…"   api       8 seconds ago   Up 6 seconds (healthy)        0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp
+shipnow-mongodb-1   mongo:7.0     "docker-entrypoint.s…"   mongodb   6 days ago      Up About a minute (healthy)   27017/tcp
 
 ======================================================================
 4. Endpoints desde el equipo (http://localhost:3000)
@@ -63,7 +63,7 @@ shipnow-mongodb-1   mongo:7.0     "docker-entrypoint.s…"   mongodb   2 minutes
     "message":  "ShipNow API está funcionando correctamente",
     "environment":  "production",
     "uptime":  6,
-    "timestamp":  "2026-11-28T19:43:38.419Z"
+    "timestamp":  "2026-12-05T17:54:11.618Z"
 }
 
 > GET /api/products?page=1&limit=5
@@ -80,7 +80,7 @@ GET /api/docs/ (Swagger UI, debe ser 200): 200
 > GET /api/docs/openapi.json (resumen)
 openapi: 3.0.3
 titulo: ShipNow API - version 1.0.0
-cantidad de rutas documentadas: 23
+cantidad de rutas documentadas: 24
 
 ======================================================================
 5. Criterio de endpoints internos en produccion
@@ -126,26 +126,29 @@ node
  Container shipnow-api-1 Stopped
 Codigo de salida del contenedor api: 0
 
-> docker compose logs api --tail 8 (eventos de apagado)
-{"environment":"production","event":"server_started","level":"info","message":"Servidor ShipNow iniciado","port":3000,"timestamp":"2026-11-28T19:43:32.000Z"}
-{"errorCode":"INVALID_INPUT_DATA","errorType":"AppError","event":"api_error","level":"warning","message":"Petición rechazada","requestId":"6e3ad981-8ccc-4c4d-bb76-83c9539533d4","statusCode":400,"timestamp":"2026-11-28T19:43:38.516Z"}
-{"errorCode":"INSUFFICIENT_PERMISSIONS","errorType":"AppError","event":"api_error","level":"warning","message":"Petición rechazada","requestId":"c6730ee9-4d8b-42ff-8d37-b69d354eb0f3","statusCode":403,"timestamp":"2026-11-28T19:43:38.652Z"}
-{"errorCode":"AUTHENTICATION_REQUIRED","errorType":"AppError","event":"api_error","level":"warning","message":"Petición rechazada","requestId":"5131a947-a556-4004-90d4-97e3a035b573","statusCode":401,"timestamp":"2026-11-28T19:43:38.660Z"}
-{"event":"shutdown_started","level":"info","message":"Señal SIGTERM recibida: iniciando apagado ordenado (graceful shutdown)","signal":"SIGTERM","timestamp":"2026-11-28T19:43:39.413Z"}
-{"event":"http_closed","level":"info","message":"Servidor HTTP cerrado","timestamp":"2026-11-28T19:43:39.413Z"}
-{"event":"database_disconnected","level":"info","message":"Conexión a MongoDB cerrada","timestamp":"2026-11-28T19:43:39.415Z"}
-{"event":"shutdown_completed","level":"info","message":"Apagado ordenado completado: servidor HTTP y MongoDB cerrados; finalizando registros","timestamp":"2026-11-28T19:43:39.415Z"}
+> docker compose up -d (para leer los logs del volumen)
+ Container shipnow-mongodb-1 Running 
+ Container shipnow-mongodb-1 Waiting 
+ Container shipnow-mongodb-1 Healthy 
+ Container shipnow-api-1 Starting 
+ Container shipnow-api-1 Started
+Estado de salud de api: healthy
+
+> eventos de apagado en /app/logs/combined.log (en produccion no hay consola)
+{"event":"shutdown_started","level":"info","message":"Señal SIGTERM recibida: iniciando apagado ordenado (graceful shutdown)","signal":"SIGTERM","timestamp":"2026-12-05T17:54:12.945Z"}
+{"event":"http_closed","level":"info","message":"Servidor HTTP cerrado","timestamp":"2026-12-05T17:54:12.946Z"}
+{"event":"database_disconnected","level":"info","message":"Conexión a MongoDB cerrada","timestamp":"2026-12-05T17:54:12.948Z"}
+{"event":"shutdown_completed","level":"info","message":"Apagado ordenado completado: servidor HTTP y MongoDB cerrados; finalizando registros","timestamp":"2026-12-05T17:54:12.948Z"}
 
 ======================================================================
 8. Persistencia de uploads al recrear el contenedor
 ======================================================================
 
 > docker compose up -d
+ Container shipnow-api-1 Running 
  Container shipnow-mongodb-1 Running 
  Container shipnow-mongodb-1 Waiting 
- Container shipnow-mongodb-1 Healthy 
- Container shipnow-api-1 Starting 
- Container shipnow-api-1 Started
+ Container shipnow-mongodb-1 Healthy
 Estado de salud de api: healthy
 
 > crear archivo de prueba en el volumen de uploads
@@ -197,7 +200,7 @@ borrado
 > docker compose ps
 NAME                IMAGE         COMMAND                  SERVICE   CREATED          STATUS                    PORTS
 shipnow-api-1       shipnow-api   "/usr/bin/tini -- no…"   api       13 seconds ago   Up 7 seconds (healthy)    0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp
-shipnow-mongodb-1   mongo:7.0     "docker-entrypoint.s…"   mongodb   13 seconds ago   Up 12 seconds (healthy)   27017/tcp
+shipnow-mongodb-1   mongo:7.0     "docker-entrypoint.s…"   mongodb   13 seconds ago   Up 13 seconds (healthy)   27017/tcp
 
 Fin de la verificacion. Los contenedores quedan levantados; para apagarlos: docker compose down
 Resultado guardado en: C:\Users\lorbe\Desktop\BACKEND III\SHIPNOW\docs\evidencias\modulo8\resultado-verificacion.txt
