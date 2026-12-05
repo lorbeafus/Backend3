@@ -1,14 +1,12 @@
 import { Router } from "express";
 import swaggerUi from "swagger-ui-express";
 import { openapiSpecification } from "../docs/openapi.js";
+import { getOpenApiSpec } from "../controllers/docs.controller.js";
 
 const router = Router();
 
 // Endpoint del documento OpenAPI en formato JSON para validación e importación externa
-router.get("/openapi.json", (req, res) => {
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.status(200).json(openapiSpecification);
-});
+router.get("/openapi.json", getOpenApiSpec);
 
 // Opciones de configuración de la interfaz Swagger UI
 const swaggerUiOptions = {
