@@ -68,7 +68,7 @@ export const openapiSpecification = {
         },
         {
             name: "Deliveries",
-            description: "Asignación y seguimiento de entregas (fuente de estado vinculada al pedido)",
+            description: "Envíos: asignación, seguimiento público por código (tracking), cambios de estado y comprobantes. El estado se deriva del pedido",
         },
         {
             name: "Mocks",

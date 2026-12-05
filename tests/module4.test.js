@@ -109,14 +109,17 @@ test("Módulo 4: logística, permisos, errores, logs y rotación en base aislada
             const child = await execute(process.execPath, ["--input-type=module", "-e", program], {
                 cwd: process.cwd(), env: { ...process.env, NODE_ENV: "production", LOG_DIR: productionDir },
             });
-            check(!child.stdout.includes("hidden-debug") && !child.stdout.includes("hidden-http") && child.stdout.includes("visible-info"), "umbrales de producción y endpoint bloqueado");
+            // En producción no hay consola: el umbral se verifica en combined.log.
+            const productionLog = await readFile(join(productionDir, "combined.log"), "utf8");
+            check(!child.stdout.includes("visible-info"), "sin salida de consola en producción");
+            check(!productionLog.includes("hidden-debug") && !productionLog.includes("hidden-http") && productionLog.includes("visible-info"), "umbrales de producción y endpoint bloqueado");
             for (const [name, overrides] of [["invalid-config", { PORT: "" }], ["invalid-database", { MONGODB_URI: "not-a-mongo-uri" }]]) {
                 let failed;
                 try {
                     await execute(process.execPath, ["src/server.js"], { cwd: process.cwd(),
                         env: { ...process.env, LOG_DIR: join(temp, name), ...overrides } });
                 } catch (error) { failed = error; }
-                check(failed?.code === 1 && failed.stdout.includes('"level":"fatal"'), "fallo de arranque fatal y salida no exitosa");
+                check(failed?.code === 1 && failed.stderr.includes("[FATAL]"), "fallo de arranque fatal y salida no exitosa");
                 const fatalFile = await readFile(join(temp, name, "error.log"), "utf8");
                 check(fatalFile.includes('"level":"fatal"') && !fatalFile.includes("test-only-secret"), "fatal persistido sin secretos");
             }
@@ -136,7 +139,7 @@ test("Módulo 4: logística, permisos, errores, logs y rotación en base aislada
     try {
         const names = await readdir(temp);
         const readLogs = async prefix => (await Promise.all(names.filter(n => n.startsWith(prefix) && n.endsWith(".log")).map(n=>readFile(join(temp,n), "utf8")))).join("\n");
-        const errors = await readLogs("error"), all = await readLogs("application");
+        const errors = await readLogs("error"), all = await readLogs("combined");
         const records = errors.trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
         check(records.length > 0 && records.every(r=>["error","fatal"].includes(r.level)), "error.log solo error/fatal");
         check(records.every(r=>r.timestamp && r.message), "timestamp, nivel y mensaje");

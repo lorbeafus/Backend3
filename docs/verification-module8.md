@@ -12,6 +12,8 @@ powershell -ExecutionPolicy Bypass -File .\docs\evidencias\modulo8\verificar-doc
 
 El script no muestra ni guarda el `JWT_SECRET` y no borra volúmenes (no usa `docker compose down -v`).
 
+> **Actualización de la entrega final:** desde la entrega final Winston escribe `combined.log` (antes `application.log`) y en producción no usa la consola, así que los eventos de apagado se leen del archivo de logs del volumen y no con `docker compose logs`. La imagen pasó a un Dockerfile multi-stage. El script de verificación ya contempla ambos cambios; la salida original del módulo 8 se conserva más abajo como registro histórico.
+
 ### Comprobación equivalente en Bash (Linux / macOS / Git Bash / WSL)
 
 El script de verificación está escrito para PowerShell. En Bash se pueden repetir las mismas comprobaciones a mano:
@@ -26,9 +28,10 @@ curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:3000/api/products?lim
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/docs/                  # 200
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/mocks/users            # 403
 docker compose exec -T api sh -c 'ls -a /app; [ -e /app/.env ] && echo "HAY .env" || echo "sin .env"'
-docker compose stop api && docker compose logs api --no-log-prefix --tail 8               # apagado ordenado
+docker compose stop api                                                                   # SIGTERM: apagado ordenado
 docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -a -q api)"                  # 0
 docker compose up -d
+docker compose exec -T api sh -c 'grep -E "shutdown_|http_closed|database_disconnected" /app/logs/combined.log | tail -n 4'
 docker compose exec -T api sh -c 'echo prueba > /app/uploads/prueba-persistencia.txt'
 docker compose down && docker compose up -d                          # sin -v: conserva volúmenes
 docker compose exec -T api sh -c 'cat /app/uploads/prueba-persistencia.txt && rm /app/uploads/prueba-persistencia.txt'

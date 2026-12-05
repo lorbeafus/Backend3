@@ -15,7 +15,8 @@ import { orderModel } from "../../src/models/order.model.js";
 import { deliveryModel } from "../../src/models/delivery.model.js";
 import { USER_ROLES, PRODUCT_STATUS, ERROR_DICTIONARY } from "../../src/constants/index.js";
 import { config } from "../../src/config/index.js";
-import { configureLogger, finishLogger } from "../../src/config/logger.js";
+import winston from "winston";
+import { logger, configureLogger, finishLogger } from "../../src/config/logger.js";
 import { createShutdownHandler } from "../../src/utils/shutdown.js";
 import { describeStartupError } from "../../src/utils/startupError.js";
 import { usersPaths } from "../../src/docs/paths/users.paths.js";
@@ -392,15 +393,15 @@ describe("Módulo 8 - Performance, Escalabilidad y Docker", () => {
 
             await finishLogger();
 
-            const appLog = await readFile(join(testLogDir, "application.log"), "utf8");
+            const appLog = await readFile(join(testLogDir, "combined.log"), "utf8");
             const errLog = await readFile(join(testLogDir, "error.log"), "utf8");
 
-            // application.log debe contener fatal, error, warning
+            // combined.log debe contener fatal, error, warning
             expect(appLog).to.include("Mensaje fatal de prueba");
             expect(appLog).to.include("Mensaje error de prueba");
             expect(appLog).to.include("Mensaje warning de prueba");
 
-            // application.log debe haber filtrado info, http, debug
+            // combined.log debe haber filtrado info, http, debug
             expect(appLog).to.not.include("Mensaje info que NO debe registrarse");
             expect(appLog).to.not.include("Mensaje http que NO debe registrarse");
             expect(appLog).to.not.include("Mensaje debug que NO debe registrarse");
@@ -428,9 +429,27 @@ describe("Módulo 8 - Performance, Escalabilidad y Docker", () => {
 
             await finishLogger();
 
-            const appLog = await readFile(join(testLogDir, "application.log"), "utf8");
+            const appLog = await readFile(join(testLogDir, "combined.log"), "utf8");
             expect(appLog).to.include("Mensaje HTTP registrado");
             expect(appLog).to.not.include("Mensaje debug omitido");
+        });
+
+        it("debe escribir en consola solo en desarrollo y siempre en combined.log y error.log", () => {
+            const consoleCount = () => logger.transports.filter((t) => t instanceof winston.transports.Console).length;
+            const fileNames = () => logger.transports
+                .filter((t) => t instanceof winston.transports.File)
+                .map((t) => t.filename)
+                .sort();
+
+            for (const nodeEnv of ["production", "test"]) {
+                configureLogger({ nodeEnv, logDir: testLogDir, maxSize: 1048576, maxFiles: 3 });
+                expect(consoleCount(), `consola en ${nodeEnv}`).to.equal(0);
+                expect(fileNames()).to.deep.equal(["combined.log", "error.log"]);
+            }
+
+            configureLogger({ nodeEnv: "development", logDir: testLogDir, maxSize: 1048576, maxFiles: 3 });
+            expect(consoleCount(), "consola en development").to.equal(1);
+            expect(fileNames()).to.deep.equal(["combined.log", "error.log"]);
         });
     });
 
@@ -882,8 +901,13 @@ describe("Módulo 8 - Performance, Escalabilidad y Docker", () => {
             expect(failed.stderr).to.include("etapa: conexión a MongoDB");
             expect(failed.stderr).to.include("MongooseServerSelectionError");
             expect(failed.stderr).to.match(/Motivo: .+/);
-            const output = `${failed.stdout}\n${failed.stderr}`;
-            expect(output).to.include('"event":"startup_failed"');
+            // En test la consola de Winston está desactivada: el evento queda en combined.log y error.log.
+            const combinedLog = await readFile(join(tempIsolatedDir, "logs", "combined.log"), "utf8");
+            const errorLog = await readFile(join(tempIsolatedDir, "logs", "error.log"), "utf8");
+            expect(combinedLog).to.include('"event":"startup_failed"');
+            expect(errorLog).to.include('"event":"startup_failed"');
+            expect(combinedLog).to.include("conexión a MongoDB");
+            const output = `${failed.stdout}\n${failed.stderr}\n${combinedLog}\n${errorLog}`;
             expect(output).to.not.include("CLAVE_FICTICIA_SECRETA");
             expect(output).to.not.include("usuario_ficticio");
             expect(output).to.not.include(unreachableUri);

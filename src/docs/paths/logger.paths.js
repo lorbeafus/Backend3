@@ -8,7 +8,7 @@ export const loggerPaths = {
                 "**Comportamiento:**\n" +
                 "- Emite un registro de prueba para cada uno de los 6 niveles configurados (`fatal`, `error`, `warning`, `info`, `http`, `debug`) con metadata `{ event: 'logger_test', simulated: true }`.\n" +
                 "- **Simulación de nivel Fatal:** Aclara que el nivel `fatal` emitido en esta prueba es meramente simulado y **no detiene ni aborta el servidor**.\n" +
-                "- Permite comprobar que `error.log` solo registre `error` y `fatal`, mientras que `application.log` y la consola respetan el umbral del entorno (`debug` en desarrollo/test).\n" +
+                "- Permite comprobar que `error.log` solo registre `error` y `fatal`, mientras que `combined.log` respeta el umbral del entorno (`debug` en desarrollo/test, `info` en producción). La consola solo se usa en desarrollo.\n" +
                 "- **Seguridad:** Exclusivo para administradores (**ADMIN**). En entorno de **producción** (`NODE_ENV=production`) la prueba queda completamente bloqueada respondiendo **403 Forbidden**.",
             operationId: "testLogger",
             security: [{ cookieAuth: [] }],

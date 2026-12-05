@@ -20,6 +20,14 @@ export function pagination(query = {}) {
     const page = parse(query.page, 1, 10000), limit = parse(query.limit, 20, 100);
     return { skip: (page - 1) * limit, limit, page };
 }
+// Códigos de seguimiento válidos: TRK- seguido de letras, números y guiones (UUID en envíos reales).
+const TRACKING_CODE_PATTERN = /^TRK-[A-Za-z0-9-]{4,80}$/;
+export function assertTrackingCode(value) {
+    if (typeof value !== "string" || !TRACKING_CODE_PATTERN.test(value.trim())) {
+        throw invalid("El código de seguimiento debe tener el formato TRK-XXXX");
+    }
+    return value.trim();
+}
 export function deliveryView(delivery) {
     const { assignment_key: _key, __v: _v, ...safe } = delivery;
     return { ...safe, status: delivery.order ? DELIVERY_STATUS_BY_ORDER[delivery.order.status] : null };

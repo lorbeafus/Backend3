@@ -41,6 +41,7 @@ try {
 
     server.on("error", async (err) => {
         logger.fatal("No se pudo abrir el servidor HTTP", { event: "http_start_failed", error: err?.message });
+        process.stderr.write(`\n[FATAL] No se pudo abrir el servidor HTTP: ${err?.code || err?.message || "error desconocido"}\n\n`);
         await finishLogger();
         if (mongoose.connection && mongoose.connection.readyState !== 0) {
             await mongoose.disconnect();

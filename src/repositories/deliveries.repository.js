@@ -12,6 +12,13 @@ export class DeliveriesRepository {
     async getById(id) {
         return deliveryModel.findById(id).populate("order").populate("driver", "first_name last_name role").lean();
     }
+    async getByTrackingCode(trackingCode) {
+        // Proyección mínima para el seguimiento público: sin datos personales del cliente ni del repartidor.
+        return deliveryModel.findOne({ tracking_code: trackingCode })
+            .select("tracking_code order estimated_delivery_date proofs createdAt updatedAt")
+            .populate("order", "status updatedAt")
+            .lean();
+    }
     async getForOrder(order) { return deliveryModel.findOne({ order }).lean(); }
     async orderIdsForDriver(driver) { return (await deliveryModel.find({ driver }, "order").lean()).map(d => d.order); }
 

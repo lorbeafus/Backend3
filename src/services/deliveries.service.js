@@ -4,9 +4,9 @@ import { ordersRepository } from "../repositories/orders.repository.js";
 import { usersRepository } from "../repositories/users.repository.js";
 import { ordersService } from "./orders.service.js";
 import { assertValidId } from "../utils/validation.js";
-import { strictBody, pagination, invalid, deliveryView } from "../utils/logistics.validation.js";
+import { strictBody, pagination, invalid, deliveryView, assertTrackingCode } from "../utils/logistics.validation.js";
 import { AppError } from "../utils/errors.js";
-import { USER_ROLES as R, ORDER_STATUS as O, DELIVERY_STATUS as D, ERROR_DICTIONARY as E } from "../constants/index.js";
+import { USER_ROLES as R, ORDER_STATUS as O, DELIVERY_STATUS as D, ERROR_DICTIONARY as E, DELIVERY_STATUS_BY_ORDER } from "../constants/index.js";
 import { logger } from "../config/logger.js";
 import { storageService } from "../utils/storage.js";
 import { DocumentDTO } from "../dto/index.js";
@@ -25,6 +25,26 @@ export const deliveriesService = {
         if (actor.role !== R.ADMIN && String(delivery.order.user) !== String(actor._id) &&
             !(actor.role === R.DRIVER && String(delivery.driver?._id) === String(actor._id))) throw new AppError(E.INSUFFICIENT_PERMISSIONS);
         return deliveryView(delivery);
+    },
+    // Seguimiento público por código: expone solo el progreso del envío, nunca datos personales.
+    async track(trackingCode) {
+        const code = assertTrackingCode(trackingCode);
+        const delivery = await deliveriesRepository.getByTrackingCode(code);
+        if (!delivery) throw new AppError(E.DELIVERY_NOT_FOUND, "No existe un envío con ese código de seguimiento");
+        const orderStatus = delivery.order?.status ?? null;
+        const lastUpdate = [delivery.updatedAt, delivery.order?.updatedAt]
+            .filter(Boolean)
+            .map((d) => new Date(d))
+            .sort((a, b) => b - a)[0] ?? null;
+        return {
+            tracking_code: delivery.tracking_code,
+            status: orderStatus ? DELIVERY_STATUS_BY_ORDER[orderStatus] : null,
+            order_status: orderStatus,
+            estimated_delivery_date: delivery.estimated_delivery_date,
+            proofs_count: Array.isArray(delivery.proofs) ? delivery.proofs.length : 0,
+            created_at: delivery.createdAt,
+            last_update: lastUpdate,
+        };
     },
     async create(body, actor) {
         if (actor.role !== R.ADMIN) throw new AppError(E.INSUFFICIENT_PERMISSIONS);

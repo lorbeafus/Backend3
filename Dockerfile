@@ -1,39 +1,58 @@
-# Dockerfile para ShipNow API - Módulo 8 (Performance, escalabilidad y Docker)
-FROM node:22-bookworm-slim
+# Dockerfile multi-stage para ShipNow API
+#
+# Etapa 1 (deps): instala solo las dependencias de producción y compila bcrypt.
+# Etapa 2 (runtime): imagen final mínima con node_modules ya resueltos, el código
+# y tini. No contiene npm cache, herramientas de compilación, tests, .env ni .git.
 
-# Instalar tini para manejo de señales de proceso (PID 1) y propagación limpia de SIGTERM/SIGINT
-RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/*
+# ---------------------------------------------------------------------------
+# Etapa 1: dependencias de producción
+# ---------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS deps
 
-# Establecer directorio de trabajo
 WORKDIR /app
 
-# Configurar entorno de producción
-ENV NODE_ENV=production
+# tini se instala aquí y se copia a la etapa final (misma imagen base)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tini \
+    && rm -rf /var/lib/apt/lists/*
 
-# Copiar archivos de definición de dependencias para aprovechar caché de capas
+# Solo los manifiestos: si no cambian, esta capa queda en caché
 COPY package.json package-lock.json ./
 
-# Instalación reproducible y determinista de dependencias de producción
-RUN npm ci --omit=dev --ignore-scripts && npm rebuild bcrypt
+# Instalación reproducible sin devDependencies (Mocha, Chai, Supertest no van a la imagen)
+RUN npm ci --omit=dev --ignore-scripts \
+    && npm rebuild bcrypt \
+    && npm cache clean --force
 
-# Copiar el código fuente de la aplicación
-COPY src/ ./src/
-COPY scripts/ ./scripts/
+# ---------------------------------------------------------------------------
+# Etapa 2: imagen final de ejecución
+# ---------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS runtime
 
-# Crear directorios para persistencia de logs y subidas privadas de archivos, asignando permisos al usuario no root 'node'
-RUN mkdir -p uploads/users uploads/licenses uploads/proofs uploads/temp logs \
-    && chown -R node:node /app
+ENV NODE_ENV=production
 
-# Cambiar a usuario sin privilegios por seguridad
+WORKDIR /app
+
+# tini como PID 1 para propagar SIGTERM/SIGINT y lograr un apagado ordenado
+COPY --from=deps /usr/bin/tini /usr/bin/tini
+
+# Dependencias ya instaladas y código de la aplicación, con dueño sin privilegios
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node src/ ./src/
+COPY --chown=node:node scripts/ ./scripts/
+
+# Directorios de logs y uploads (en Docker Compose se montan como volúmenes)
+RUN mkdir -p uploads/documents uploads/licenses uploads/proofs uploads/temp logs \
+    && chown -R node:node uploads logs
+
 USER node
 
-# Exponer el puerto por defecto de la API
 EXPOSE 3000
 
-# Healthcheck nativo consultando /api/health mediante Node.js
+# Healthcheck nativo consultando /api/health con Node.js (sin instalar curl)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD node -e "fetch('http://localhost:' + (process.env.PORT || 3000) + '/api/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"
 
-# Iniciar proceso a través de tini para garantizar apagado ordenado (graceful shutdown)
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "src/server.js"]

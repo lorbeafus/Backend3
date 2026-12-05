@@ -45,12 +45,15 @@ export function configureLogger({ nodeEnv, logLevel, logDir, maxSize, maxFiles }
     logger.level = effectiveLevel;
     const format = () => winston.format.combine(safeFormat(), winston.format.timestamp(), winston.format.json());
 
-    // Consola con el nivel efectivo
-    logger.add(new winston.transports.Console({ level: effectiveLevel, format: format() }));
+    // Consola solo en desarrollo: en test y producción la salida queda únicamente en archivos
+    // (combined.log y error.log). Los fallos de arranque se informan además por stderr.
+    if (nodeEnv === "development") {
+        logger.add(new winston.transports.Console({ level: effectiveLevel, format: format() }));
+    }
 
-    // application.log: registra eventos hasta el nivel efectivo configurado
+    // combined.log: actividad general hasta el nivel efectivo configurado
     logger.add(new winston.transports.File({
-        filename: resolve(directory, "application.log"),
+        filename: resolve(directory, "combined.log"),
         level: effectiveLevel,
         maxsize: maxSize,
         maxFiles,

@@ -24,7 +24,7 @@ export const ordersPaths = {
                     in: "query",
                     required: false,
                     description: "Cantidad de elementos por página (entero entre 20 y 100; por defecto 20)",
-                    schema: { type: "integer", minimum: 20, maximum: 100, default: 20, example: 20 },
+                    schema: { type: "integer", minimum: 1, maximum: 100, default: 20, example: 20 },
                 },
             ],
             responses: {

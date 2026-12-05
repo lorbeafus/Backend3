@@ -13,7 +13,7 @@ export const deliveriesPaths = {
                 "- `in_transit` -> `in_progress`\n" +
                 "- `delivered` -> `completed`\n" +
                 "- `cancelled` -> `failed`\n\n" +
-                "**Paginación:** Solo admite `page` (1–10000, default 1) y `limit` (20–100, default 20).",
+                "**Paginación:** Solo admite `page` (1–10000, default 1) y `limit` (1–100, default 20).",
             operationId: "listDeliveries",
             security: [{ cookieAuth: [] }],
             parameters: [
@@ -28,8 +28,8 @@ export const deliveriesPaths = {
                     name: "limit",
                     in: "query",
                     required: false,
-                    description: "Elementos por página (20 a 100, default 20)",
-                    schema: { type: "integer", minimum: 20, maximum: 100, default: 20, example: 20 },
+                    description: "Elementos por página (1 a 100, default 20)",
+                    schema: { type: "integer", minimum: 1, maximum: 100, default: 20, example: 20 },
                 },
             ],
             responses: {
@@ -145,6 +145,54 @@ export const deliveriesPaths = {
         },
     },
 
+    "/api/deliveries/tracking/{trackingCode}": {
+        get: {
+            tags: ["Deliveries"],
+            summary: "Seguimiento público de un envío por código (tracking)",
+            description:
+                "Consulta el progreso de un envío con su código de seguimiento `TRK-...`, sin iniciar sesión.\n\n" +
+                "Devuelve solo información de seguimiento: estado del envío (derivado del pedido), estado del pedido, " +
+                "fecha estimada, cantidad de comprobantes y fechas de creación y última actualización. " +
+                "**No expone** datos personales del cliente ni del repartidor, dirección, ítems ni rutas de archivos.",
+            operationId: "trackDelivery",
+            security: [],
+            parameters: [
+                {
+                    name: "trackingCode",
+                    in: "path",
+                    required: true,
+                    description: "Código de seguimiento del envío (formato `TRK-` seguido de letras, números y guiones)",
+                    schema: { type: "string", pattern: "^TRK-[A-Za-z0-9-]{4,80}$", example: "TRK-3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c" },
+                },
+            ],
+            responses: {
+                200: {
+                    description: "Estado de seguimiento del envío",
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/DeliveryTrackingResponse" },
+                        },
+                    },
+                },
+                400: { $ref: "#/components/responses/BadRequestError" },
+                404: {
+                    description: "No existe un envío con ese código de seguimiento",
+                    content: {
+                        "application/json": {
+                            schema: { $ref: "#/components/schemas/ErrorResponse" },
+                            example: {
+                                status: "error",
+                                statusCode: 404,
+                                message: "No existe un envío con ese código de seguimiento",
+                                error: { code: "DELIVERY_NOT_FOUND", message: "No existe un envío con ese código de seguimiento", details: {} },
+                            },
+                        },
+                    },
+                },
+                500: { $ref: "#/components/responses/InternalServerError" },
+            },
+        },
+    },
     "/api/deliveries/{id}": {
         get: {
             tags: ["Deliveries"],

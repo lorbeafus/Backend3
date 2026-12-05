@@ -1,4 +1,4 @@
-﻿# Verificacion Docker - Pre-entrega Modulo 8 (ShipNow)
+﻿# Verificacion Docker - ShipNow (pre-entrega Modulo 8, actualizado para la entrega final)
 # Uso, desde la raiz del proyecto:
 #   powershell -ExecutionPolicy Bypass -File .\docs\evidencias\modulo8\verificar-docker.ps1
 # Requiere Docker Desktop en ejecucion. No muestra ni guarda secretos.
@@ -106,7 +106,9 @@ Section "7. Apagado ordenado (SIGTERM)"
 Run "docker compose stop api" { docker compose stop api }
 $apiId = docker compose ps -a -q api
 Log ("Codigo de salida del contenedor api: " + (docker inspect -f "{{.State.ExitCode}}" $apiId))
-Run "docker compose logs api --tail 8 (eventos de apagado)" { docker compose logs api --no-log-prefix --tail 8 }
+Run "docker compose up -d (para leer los logs del volumen)" { docker compose up -d }
+Log ("Estado de salud de api: " + (WaitHealthy))
+Run "eventos de apagado en /app/logs/combined.log (en produccion no hay consola)" { docker compose exec -T api sh -c "grep -E 'shutdown_|http_closed|database_disconnected' /app/logs/combined.log | tail -n 4" }
 
 Section "8. Persistencia de uploads al recrear el contenedor"
 Run "docker compose up -d" { docker compose up -d }

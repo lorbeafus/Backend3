@@ -1,7 +1,26 @@
+# Dependencias
 node_modules/
-.env
 
+# Variables de entorno reales (solo se versiona la plantilla)
+.env
+.env.*
+!.env.example
+
+# Logs generados
 logs/
 *.log
 
-uploads/
+# Archivos subidos en ejecución local (se conserva la carpeta con .gitkeep)
+uploads/*
+!uploads/.gitkeep
+
+# Cobertura y temporales
+coverage/
+.nyc_output/
+tmp/
+temp/
+*.tmp
+*.swp
+*~
+.DS_Store
+Thumbs.db

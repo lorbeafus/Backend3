@@ -469,7 +469,7 @@ export const schemas = {
 
     Delivery: {
         type: "object",
-        description: "Entrega logística con estado dinámico derivado de la orden asociada",
+        description: "Envío (entrega logística) con estado dinámico derivado del pedido asociado",
         properties: {
             _id: {
                 type: "string",
@@ -821,6 +821,41 @@ export const schemas = {
             timestamp: { type: "string", format: "date-time", example: "2026-11-15T19:00:00.000Z" },
         },
         required: ["status", "message", "environment", "uptime", "timestamp"],
+    },
+
+    SuccessResponse: {
+        type: "object",
+        description: "Estructura uniforme de respuesta exitosa: `status: success` y el resultado en `payload`",
+        properties: {
+            status: { type: "string", enum: ["success"], example: "success" },
+            message: { type: "string", description: "Mensaje opcional de la operación", example: "Operación realizada correctamente" },
+            payload: { description: "Resultado de la operación (objeto o lista según el endpoint)" },
+        },
+        required: ["status"],
+    },
+
+    DeliveryTracking: {
+        type: "object",
+        description: "Información pública de seguimiento de un envío (sin datos personales)",
+        properties: {
+            tracking_code: { type: "string", example: "TRK-3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c" },
+            status: { type: "string", enum: ["assigned", "in_progress", "completed", "failed"], nullable: true, example: "in_progress", description: "Estado del envío, derivado del pedido" },
+            order_status: { type: "string", enum: ["pending", "in_transit", "delivered", "cancelled"], nullable: true, example: "in_transit" },
+            estimated_delivery_date: { type: "string", format: "date-time", example: "2026-12-10T15:00:00.000Z" },
+            proofs_count: { type: "integer", minimum: 0, example: 1, description: "Cantidad de comprobantes de entrega cargados" },
+            created_at: { type: "string", format: "date-time" },
+            last_update: { type: "string", format: "date-time", nullable: true },
+        },
+        required: ["tracking_code", "status", "order_status", "estimated_delivery_date", "proofs_count"],
+    },
+
+    DeliveryTrackingResponse: {
+        type: "object",
+        properties: {
+            status: { type: "string", enum: ["success"], example: "success" },
+            payload: { $ref: "#/components/schemas/DeliveryTracking" },
+        },
+        required: ["status", "payload"],
     },
 
     GenericSuccessMessage: {

@@ -1,0 +1,9 @@
+{
+  "extension": ["js"],
+  "spec": ["tests/final/**/*.test.js"],
+  "require": ["./tests/final/setup.js"],
+  "ui": "bdd",
+  "reporter": "spec",
+  "timeout": 20000,
+  "exit": false
+}
